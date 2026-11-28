@@ -127,14 +127,14 @@ internal object UdfVatWriter {
         val virtualBlocks = ArrayList<Long>()
         virtualBlocks += FSD_BLOCK
         virtualBlocks += rootFeBlock
-        virtualBlocks += rootDataBlock
+        for (i in 0 until rootLayout.dataSectors) virtualBlocks += rootDataBlock + i
         var next = rootDataBlock + rootLayout.dataSectors
         for (d in dirs.drop(1)) {
             val l = dirLayouts.getValue(d)
             l.feBlock = next
             l.dataBlock = next + 1
             virtualBlocks += next
-            virtualBlocks += next + 1
+            for (i in 0 until l.dataSectors) virtualBlocks += next + 1 + i
             next += 1 + l.dataSectors
         }
         val files = ArrayList<IsoFile>()

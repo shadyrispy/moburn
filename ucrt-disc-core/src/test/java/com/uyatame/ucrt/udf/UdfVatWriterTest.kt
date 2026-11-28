@@ -57,6 +57,22 @@ class UdfVatWriterTest {
     }
 
     @Test
+    fun largeRootDirectorySpansVatBlocks() {
+        device("vat-large.iso", sectors = 4096).use { dev ->
+            val root = IsoDir("", 0)
+            for (i in 0 until 600) {
+                val name = "file%04d-".format(i) + "a".repeat(34)
+                root.add(IsoFile(name, 0, 1, BytesIsoSource(byteArrayOf(1))))
+            }
+            val result = UdfVatWriter.write(dev, "MOBURNVATLARGE", ts, root)
+            val tree = UdfReader.read(dev, result.lastRecordedLba, dev.capacitySectors)
+            assertEquals(600, tree.children.size)
+            val f = tree.children.first { it.name.startsWith("file0000-") } as IsoFile
+            assertTrue(readAll(dev, f).contentEquals(byteArrayOf(1)))
+        }
+    }
+
+    @Test
     fun vatImageWithNestedDirsAndEmptyFileIsReadable() {
         device("vat-tree.iso").use { dev ->
             val root = IsoDir("", 0)
