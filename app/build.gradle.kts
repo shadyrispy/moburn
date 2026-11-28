@@ -11,8 +11,8 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        // 移刻 / MOBURN。应用 ID 沿用 UCRT 数据版的 ID，保证覆盖更新。
-        applicationId = "com.uyatame.cdripper.data"
+        // 移刻 / MOBURN。应用 ID 为 com.esc.moburn(新应用；旧的 UCRT 数据版 ID 不再使用)。
+        applicationId = "com.esc.moburn"
         minSdk = 23
         targetSdk = 37
         versionCode = 1

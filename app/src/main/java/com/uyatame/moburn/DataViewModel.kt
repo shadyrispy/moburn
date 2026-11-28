@@ -397,7 +397,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * adb からの実機テスト用。デバッグビルドだけ動く。
-     * 例: adb shell am start -n com.uyatame.cdripper.data/com.uyatame.moburn.DataMainActivity \
+     * 例: adb shell am start -n com.esc.moburn/com.uyatame.moburn.DataMainActivity \
      *       -a com.uyatame.moburn.DEBUG_BURN --ez test false
      */
     fun debugQueueAndBurn(testWrite: Boolean = false) {

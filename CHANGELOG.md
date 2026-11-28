@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-- 数据光盘 App 独立为「移刻 / MOBURN」，应用 ID 保持 `com.uyatame.cdripper.data`
+- 数据光盘 App 独立为「移刻 / MOBURN」，应用 ID 为 `com.esc.moburn`（新应用）
 - 新标识：螺旋轨道 + 琥珀刻线；新的应用图标
 - 数据盘引擎拆为 `ucrt-disc-core` 库；App 只依赖库
 - 新增“关于与开源许可”入口（GPL-3.0、源码、第三方许可、隐私）

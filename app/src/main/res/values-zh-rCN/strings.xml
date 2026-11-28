@@ -3,9 +3,8 @@
     <string name="data_app_name">"移刻"</string>
     <string name="about_title">关于与开源许可</string>
     <string name="about_version">版本 %1$s</string>
-    <string name="about_source">源代码</string>
-    <string name="about_privacy">隐私政策</string>
     <string name="about_third_party">第三方组件与许可证</string>
-    <string name="about_gpl">本应用以 GNU General Public License v3.0 发布，不提供担保。对应源代码可从上方链接获取。</string>
+    <string name="about_gpl">本应用以 GNU General Public License v3.0 发布，不提供担保。对应源代码可在发布页面获取。</string>
     <string name="about_close">关闭</string>
+    <string name="about_privacy_note">隐私：不联网、不收集、不上传。</string>
 </resources>

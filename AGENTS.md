@@ -5,7 +5,7 @@
 ## 结构
 
 - `app/`：数据光盘 App。Jetpack Compose，minSdk 23，targetSdk 37，包 `com.uyatame.moburn`，
-  应用 ID `com.uyatame.cdripper.data`（保持覆盖更新，不要改）。
+  应用 ID `com.esc.moburn`（新应用；不要改）。
 - `ucrt-disc-core/`：数据盘引擎（ISO/UDF/HFS+/USB/SCSI/刻录），包 `com.uyatame.ucrt`。
   来自 UCRT core 的数据盘部分；App 通过 `implementation(project(":ucrt-disc-core"))` 依赖。
 - `design/`：标识、图标、商店素材。
@@ -27,7 +27,7 @@ release 需要 `keystore.properties`（不入库），详见 docs/RELEASE.md。
   保留 LICENSE/NOTICE/第三方声明；App 内“关于与开源许可”不能删。
 - **第三方**：AndroidX/Compose/Kotlin/coroutines/DocumentFile 为 Apache-2.0；UDF 测试镜像为
   palantir/isofilereader（Apache-2.0）；HFS 测试镜像为本项目生成；测试素材不进 APK。
-- **不要改应用 ID**：`com.uyatame.cdripper.data`；改了会被当成另一个 App。
+- **不要改应用 ID**：`com.esc.moburn`；改了会被当成另一个 App。
 - **文案**：界面文案至少中/英/日；数据盘字符串在 `ucrt-disc-core/src/main/res/`，
   App 自身在 `app/src/main/res/`。`ChineseResourcesTest` 检查 data_disc 的中/日/英。
 - **注释/commit/CHANGELOG 用日文**（本仓库惯例）；代码标识符用英文。

@@ -4,8 +4,6 @@ import com.uyatame.moburn.R as AppR
 import com.uyatame.ucrt.R
 import com.uyatame.ucrt.S
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -1925,17 +1923,12 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
-                    Row(
-                        Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        TextButton(onClick = { openUrl(context, SOURCE_URL) }) {
-                            Text(S(AppR.string.about_source), style = MaterialTheme.typography.labelLarge)
-                        }
-                        TextButton(onClick = { openUrl(context, PRIVACY_URL) }) {
-                            Text(S(AppR.string.about_privacy), style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    Text(
+                        S(AppR.string.about_privacy_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                     Text(
                         S(AppR.string.about_third_party),
                         style = MaterialTheme.typography.labelLarge,
@@ -1977,9 +1970,3 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     }
 }
 
-private const val SOURCE_URL = "https://github.com/shadyrispy/moburn"
-private const val PRIVACY_URL = "https://github.com/shadyrispy/moburn/blob/main/PRIVACY.md"
-
-private fun openUrl(context: Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-}

@@ -8,7 +8,7 @@ License: GNU General Public License v3.0 (see LICENSE).
 
 The data-disc engine in ucrt-disc-core (package com.uyatame.ucrt, sources under
 ucrt-disc-core/src/main/java) comes from the UCRT core. The app itself is
-com.uyatame.moburn. The application ID remains com.uyatame.cdripper.data.
+com.uyatame.moburn. The application ID is com.esc.moburn; the old UCRT data app ID is not used.
 
 Third-party notices, including Apache License 2.0 dependencies and the
 palantir/isofilereader UDF test images, are in THIRD_PARTY_NOTICES.md.
