@@ -22,11 +22,10 @@ internal data class UdfMetadataFileEntry(val name: String, val data: ByteArray)
  *   FSD、目录的 EFE、FID、文件的 EFE。
  * - Metadata Mirror File 是 Metadata File extent 的完整副本，位于物理分区的
  *   另一段连续块中。
+ * - Metadata Bitmap File 记录元数据分区中已分配的分配单元（32 块）。
  *
  * 未支持（与 UdfImageBuilder 相同的最小配置）:
  * - symlink / hardlink / sparse / 特殊文件
- * - Metadata Bitmap File（location 为 0xFFFFFFFF）
- * - BD-RE 的 32 块为单位分配单元布局（allocUnitSize = 1）
  * - extended attribute / stream directory
  */
 internal object UdfMetadataWriter {
@@ -41,6 +40,9 @@ internal object UdfMetadataWriter {
     private const val LVID_SEQUENCE_LENGTH = 0x2000L
     private const val LVID_LOCATION = 25L
     private const val BITMAP_BLOCK = 0L
+
+    /** Metadata Partition 的分配单元（BD-RE 的 32 块） */
+    private const val META_ALLOC_UNIT = 32
 
     private const val TAG_PVD = 1
     private const val TAG_AVDP = 2
@@ -61,6 +63,7 @@ internal object UdfMetadataWriter {
     private const val FILE_TYPE_REGULAR = 5
     private const val FILE_TYPE_METADATA = 250
     private const val FILE_TYPE_METADATA_MIRROR = 251
+    private const val FILE_TYPE_METADATA_BITMAP = 252
 
     /** Type 1 分区映射的长度 */
     private const val TYPE1_MAP_LENGTH = 6
@@ -119,7 +122,8 @@ internal object UdfMetadataWriter {
         val bitmapSectors = ((24 + bitmapBytes) + SECTOR - 1) / SECTOR
         val metaFileBlock = BITMAP_BLOCK + bitmapSectors
         val metaMirrorBlock = metaFileBlock + 1
-        val metaExtentStart = metaMirrorBlock + 1
+        val metaBitmapBlock = metaMirrorBlock + 1
+        val metaExtentStart = metaBitmapBlock + 1
 
         // 目录 FID 的布局规划。用与 UdfImageBuilder 相同的方法统计尺寸。
         val dirs = root.walkDirs()
@@ -165,10 +169,15 @@ internal object UdfMetadataWriter {
             nextMeta += 1
         }
         val metaBlocks = nextMeta // FSD + 目录/文件的 EFE 与 FID 区域
+        val metaUnits = (metaBlocks + META_ALLOC_UNIT - 1) / META_ALLOC_UNIT
+        val metaAllocationBlocks = metaUnits * META_ALLOC_UNIT
 
-        // 物理分区内: 主元数据 extent、镜像元数据 extent、文件数据。
-        val metaMirrorExtentStart = metaExtentStart + metaBlocks
-        var nextPhysical = metaMirrorExtentStart + metaBlocks
+        // 物理分区内: 主元数据 extent、镜像元数据 extent、元数据位图、文件数据。
+        val metaMirrorExtentStart = metaExtentStart + metaAllocationBlocks
+        val metaBitmapBytes = (((metaUnits + 31) / 32) * 4).toInt()
+        val metaBitmapSectors = (metaBitmapBytes + SECTOR - 1) / SECTOR
+        val metaBitmapDataStart = metaMirrorExtentStart + metaAllocationBlocks
+        var nextPhysical = metaBitmapDataStart + metaBitmapSectors
         for (l in fileLayouts.values) {
             l.dataBlock = nextPhysical
             nextPhysical += l.dataSectors
@@ -196,7 +205,7 @@ internal object UdfMetadataWriter {
         writeBlock(device, VDS_LOCATION + 2, partitionDescriptor(partitionLength, bitmapSectors, rev))
         writeBlock(
             device, VDS_LOCATION + 3,
-            lvd(volumeId, rev, metaFileBlock, metaMirrorBlock, bitmapSectors),
+            lvd(volumeId, rev, metaFileBlock, metaMirrorBlock, metaBitmapBlock, bitmapSectors),
         )
         writeBlock(device, VDS_LOCATION + 4, usd(rev))
         writeBlock(device, VDS_LOCATION + 5, terminating(rev))
@@ -258,8 +267,28 @@ internal object UdfMetadataWriter {
             if (l.dataSectors > 0) writeFileData(device, l)
         }
 
+        // Metadata Bitmap File 的 EFE 与位图数据（记录元数据分区的块分配）。
+        val metaBitmapData = ByteArray(metaBitmapBytes)
+        for (unit in 0 until metaUnits.toInt()) {
+            metaBitmapData[unit / 8] =
+                (metaBitmapData[unit / 8].toInt() or (1 shl (unit % 8))).toByte()
+        }
+        writeBlock(
+            device, PARTITION_START + metaBitmapBlock,
+            extendedFileEntry(
+                location = metaBitmapBlock,
+                fileType = FILE_TYPE_METADATA_BITMAP,
+                infoLength = metaBitmapBytes.toLong(),
+                logicalBlocks = metaBitmapSectors.toLong(),
+                timestamp = timestamp,
+                allocation = longAd(metaBitmapBytes.toLong(), metaBitmapDataStart, PHYSICAL_PARTITION),
+                parentBlock = 0,
+            ),
+        )
+        writeBlock(device, PARTITION_START + metaBitmapDataStart, metaBitmapData)
+
         // Metadata File 与 Metadata Mirror File 的 EFE，各自指向独立的 extent。
-        val metaExtentLength = metaBlocks.toLong() * SECTOR
+        val metaExtentLength = metaAllocationBlocks * SECTOR
         val metaAllocation = longAd(metaExtentLength, metaExtentStart, PHYSICAL_PARTITION)
         val metaMirrorAllocation = longAd(metaExtentLength, metaMirrorExtentStart, PHYSICAL_PARTITION)
         writeBlock(
@@ -268,7 +297,7 @@ internal object UdfMetadataWriter {
                 location = metaFileBlock,
                 fileType = FILE_TYPE_METADATA,
                 infoLength = metaExtentLength,
-                logicalBlocks = metaBlocks.toLong(),
+                logicalBlocks = metaAllocationBlocks,
                 timestamp = timestamp,
                 allocation = metaAllocation,
                 parentBlock = 0,
@@ -280,7 +309,7 @@ internal object UdfMetadataWriter {
                 location = metaMirrorBlock,
                 fileType = FILE_TYPE_METADATA_MIRROR,
                 infoLength = metaExtentLength,
-                logicalBlocks = metaBlocks.toLong(),
+                logicalBlocks = metaAllocationBlocks,
                 timestamp = timestamp,
                 allocation = metaMirrorAllocation,
                 parentBlock = 0,
@@ -488,6 +517,7 @@ internal object UdfMetadataWriter {
         rev: UdfRevision,
         metaFileBlock: Long,
         metaMirrorBlock: Long,
+        metaBitmapBlock: Long,
         bitmapSectors: Int,
     ): ByteArray {
         val d = ByteArray(512)
@@ -525,8 +555,8 @@ internal object UdfMetadataWriter {
         put16(d, m + 38, PHYSICAL_PARTITION) // 放置元数据文件的分区
         put32(d, m + 40, metaFileBlock.toInt())
         put32(d, m + 44, metaMirrorBlock.toInt())
-        put32(d, m + 48, -1) // 没有 Metadata Bitmap File
-        put32(d, m + 52, 1) // allocation unit size
+        put32(d, m + 48, metaBitmapBlock.toInt())
+        put32(d, m + 52, META_ALLOC_UNIT) // allocation unit size
         put16(d, m + 56, 0) // alignment unit size
         d[m + 58] = 0 // flags（对齐 macOS newfs_udf 实际产物设为 0。有 mirror）
         return UdfTag.wrap(TAG_LVD, rev.tagVersion, 1, VDS_LOCATION + 3, d.copyOfRange(16, d.size))

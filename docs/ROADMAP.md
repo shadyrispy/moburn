@@ -357,7 +357,6 @@ N-1        AVDP (reserve)
 - DVD+R 单层的实机写入确认。
 
 **P2 的软件层面限制**
-- `UdfMetadataWriter`: Metadata Bitmap 未创建、allocation unit = 1（Mirror 已复制到独立 extent）。
 - `UdfBridgeWriter`: 不支持 Rock Ridge；ISO 元数据超过 38..255 时移到分区内的文件数据之后。
 - `UdfVatWriter`: append 仅支持整体重写。
 - 原始的 `DataBurner.burnRawImage` 仍偏调试入口（驱动器抽象化、失败时 UI 的整理）。

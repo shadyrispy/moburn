@@ -198,8 +198,9 @@ class UdfMetadataWriterTest {
             assertEquals(0x02, lvd[m + 29].toInt()) // UDF revision major
             val metaFileBlock = u32(lvd, m + 40).toInt()
             val mirrorBlock = u32(lvd, m + 44).toInt()
-            assertEquals(-1, u32(lvd, m + 48).toInt()) // 没有 bitmap file
-            assertEquals(1, u32(lvd, m + 52).toInt()) // allocation unit size
+            val bitmapBlock = u32(lvd, m + 48).toInt() // Metadata Bitmap File
+            assertTrue(bitmapBlock > mirrorBlock)
+            assertEquals(32, u32(lvd, m + 52).toInt()) // allocation unit size
             assertEquals(0, u16(lvd, m + 56)) // alignment unit size
 
             // 元数据块 0 是 FSD、1 是根 EFE。根 ICB 位于 partition 1。
@@ -230,6 +231,16 @@ class UdfMetadataWriterTest {
             assertEquals(1, u16(fsd, 408)) // 根 ICB 位于 partition 1
             val mirrorFsd = sector(metaContentLba(mirrorExtentBlock.toLong()))
             assertArrayEquals(fsd, mirrorFsd)
+
+            // Metadata Bitmap File 的 EFE（file type 252）与位图数据
+            val bitmapEfe = sector(metaContentLba(bitmapBlock.toLong()))
+            assertEquals(266, u16(bitmapEfe, 0))
+            assertEquals(252, bitmapEfe[27].toInt() and 0xFF)
+            val bitmapDataBlock = u32(bitmapEfe, 216 + 4).toInt()
+            val bitmapBytes = u32(bitmapEfe, 216).toInt()
+            assertTrue(bitmapBytes > 0)
+            val bitmapData = sector(metaContentLba(bitmapDataBlock.toLong()))
+            assertTrue(bitmapData[0].toInt() and 1 != 0) // 元数据 block 0 已用
         }
     }
 }
