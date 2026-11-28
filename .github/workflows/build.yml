@@ -1,0 +1,80 @@
+# プッシュとプルリクエストのたびに、単体テストとビルドが通るかを確かめる
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Unit tests and debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # compileSdk 37(Android 17)の SDK は、GitHub の実行環境にまだ入っていないので入れる
+      # (配られている名前は platforms;android-37.0 など。AGP は platforms/android-37 を探すので、その名前でも置く。Termux と同じ)
+      - name: Install Android SDK platform 37
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          d="$ANDROID_HOME/platforms"
+          if [ ! -d "$d/android-37" ]; then
+            pkg=$("$sdk" --list 2>/dev/null | grep -o 'platforms;android-37[^ |]*' | sort -u | head -1)
+            [ -n "$pkg" ] || { echo "platforms;android-37 is not available"; exit 1; }
+            echo "installing $pkg"
+            yes | "$sdk" --install "$pkg" > /dev/null
+            name=${pkg#platforms;}
+            [ "$name" = "android-37" ] || cp -r "$d/$name" "$d/android-37"
+            echo "--- package.xml of $name:"; cat "$d/$name/package.xml"; echo
+            # 配られている package.xml からは API の番号を読み取れないことがあるので、android-36 のものを 37 に書き換えて使う
+            [ -d "$d/android-36" ] || yes | "$sdk" --install "platforms;android-36" > /dev/null
+            sed -e 's#platforms;android-36#platforms;android-37#' \
+                -e 's#<api-level>36</api-level>#<api-level>37</api-level>#' \
+                -e 's#Android SDK Platform 36#Android SDK Platform 37#' \
+                "$d/android-36/package.xml" > "$d/android-37/package.xml"
+          fi
+          ls "$d"
+
+      # Gradle のキャッシュと、gradle-wrapper.jar が正規のものかの確認
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 以後の開発はデータAppのみ。主App(app/legacy)はテスト・ビルドしない。
+      - name: Run MOBURN app and core library unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :ucrt-disc-core:testDebugUnitTest
+
+      - name: Build data app debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload data app debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MOBURN-app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-app-test-reports
+          path: |
+            app/build/reports/tests/
+            ucrt-disc-core/build/reports/tests/
+          retention-days: 14

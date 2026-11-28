@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知用の小さいアイコン。螺旋の盤と刻線を白の単色で描く(システムが色を付ける) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.2"
+        android:scaleY="0.2">
+        <path
+            android:pathData="M60 14a46 46 0 1 0 0 92a46 46 0 1 0 0-92zM60 52a8 8 0 1 0 0 16a8 8 0 1 0 0 -16z"
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd" />
+        <path
+            android:pathData="M84.57,77.21 L104.23,90.97"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="4.4"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M80.17,77.21 a4.4,4.4 0 1,0 8.8,0 a4.4,4.4 0 1,0 -8.8,0z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

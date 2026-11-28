@@ -1,0 +1,3 @@
+hfs_test.dmg was generated locally with macOS hdiutil/newfs_hfs for testing.
+It contains hello.txt and docs/nested.txt, no third-party content.
+hfs_gpt.dmg was generated locally with macOS hdiutil/newfs_hfs (GPT) for testing.

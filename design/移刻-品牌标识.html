@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移刻 MOBURN · 品牌标识</title>
+<meta name="description" content="移刻（MOBURN）数据光盘应用的品牌标识：白底横版、图形标记、反白版本与应用界面预览。">
+<style>
+  :root {
+    --paper: #f4f1ea;
+    --plate: #ffffff;
+    --ink: #16181c;
+    --ink-2: #3f3c36;
+    --muted: #6b655b;
+    --amber-text: #9a5714;
+    --line: #ddd7ca;
+    --line-soft: #e9e5da;
+    --amber: #d9821f;
+    --amber-ui: #ffb35c;
+    --dark: #0b0d11;
+    --dark-line: #262c35;
+    --latin: "DIN Alternate", "Bahnschrift", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+    --cjk: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.8 var(--cjk);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: var(--amber); color: #fff; }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 44px; }
+  .latin { font-family: var(--latin); }
+  .eyebrow {
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .amber { color: var(--amber-text); }
+
+  /* 顶部 */
+  .top { padding-top: 30px; }
+  .top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .top-brand { display: inline-flex; align-items: center; gap: 11px; }
+  .top-brand img { width: 22px; height: 22px; }
+  .top-cn { font-size: 17px; font-weight: 600; letter-spacing: .08em; }
+  .top-en { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .22em; color: var(--muted); }
+  .top-meta {
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.7;
+  }
+  .top-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 22px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .top-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid transparent;
+  }
+  .top-nav a:hover { color: var(--ink); border-bottom-color: var(--amber-text); }
+
+  /* 引言 */
+  .intro { padding-top: 78px; padding-bottom: 72px; }
+  .intro h1 {
+    margin: 18px 0 0;
+    max-width: 15em;
+    font-size: clamp(40px, 5.2vw, 60px);
+    font-weight: 600;
+    line-height: 1.14;
+    letter-spacing: -.01em;
+  }
+  .intro-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+    margin-top: 40px;
+    padding-top: 26px;
+    border-top: 1px solid var(--line);
+  }
+  .lede { margin: 0; max-width: 34em; font-size: 17px; line-height: 1.85; color: var(--ink-2); }
+  .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 26px;
+    margin: 0;
+  }
+  .facts div { border-top: 1px solid var(--line); padding-top: 10px; }
+  .facts dt {
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .facts dd { margin: 3px 0 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+  .facts dd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+
+  /* 主标识白底 */
+  .hero-section { padding-bottom: 96px; }
+  .hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
+    padding: clamp(40px, 8vw, 112px);
+    background: var(--plate);
+    border: 1px solid var(--line-soft);
+  }
+  .hero img { width: min(760px, 100%); height: auto; }
+  .crop { position: absolute; width: 18px; height: 18px; }
+  .crop.tl { top: -15px; left: -15px; border-top: 1px solid var(--muted); border-left: 1px solid var(--muted); }
+  .crop.tr { top: -15px; right: -15px; border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); }
+  .crop.bl { bottom: -15px; left: -15px; border-bottom: 1px solid var(--muted); border-left: 1px solid var(--muted); }
+  .crop.br { bottom: -15px; right: -15px; border-bottom: 1px solid var(--muted); border-right: 1px solid var(--muted); }
+  .hero-cap {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    padding-top: 14px;
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* 章节 */
+  .section { padding-top: 34px; padding-bottom: 96px; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    padding-top: 16px;
+    padding-bottom: 34px;
+    border-top: 1px solid var(--line);
+  }
+  .sec-head .idx { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--amber-text); }
+  .sec-head .label { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .section h2 { margin: 0; font-size: clamp(26px, 3.2vw, 34px); font-weight: 600; line-height: 1.32; letter-spacing: -.005em; }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 64px;
+    align-items: start;
+  }
+  .split p { margin: 18px 0 0; max-width: 30em; color: var(--ink-2); }
+  .notes { margin: 34px 0 0; padding: 0; }
+  .notes > div {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 18px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  .notes dt { display: flex; gap: 9px; align-items: baseline; font-size: 14px; font-weight: 600; }
+  .notes dt .num { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--amber-text); }
+  .notes dd { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); }
+
+  /* 构成图 */
+  .diagram { margin: 0; }
+  .diagram-frame {
+    position: relative;
+    background: var(--plate);
+    border: 1px solid var(--line-soft);
+  }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  .diagram-cap {
+    padding-top: 12px;
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* 版本 */
+  .variants {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+  }
+  .variant { margin: 0; }
+  .variant-plate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    padding: 44px;
+    background: var(--plate);
+    border: 1px solid var(--line-soft);
+  }
+  .variant-plate.dark { background: var(--dark); border-color: var(--dark-line); }
+  .variant-plate.icon-plate { background: #eceae3; border-color: #e0dcd2; }
+  .icon-img { width: 168px; height: 168px; }
+  .variant-plate img { height: auto; }
+  .variant-plate .lockup-img { width: min(360px, 100%); }
+  .variant-plate .mark-img { width: 140px; }
+  .variant-cap {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 11px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .variant-cap b { font-weight: 600; color: var(--ink); letter-spacing: .04em; }
+  .variant-cap span:last-child { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+
+  /* 尺寸 */
+  .scale-plate {
+    background: var(--plate);
+    border: 1px solid var(--line-soft);
+    padding: 44px 44px 38px;
+  }
+  .scale-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 36px 44px;
+  }
+  .scale-item { display: flex; flex-direction: column; gap: 10px; }
+  .scale-item img { height: auto; }
+  .scale-item .cap { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+  .scale-row + .scale-row { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--line-soft); }
+  .scale-note { margin: 26px 0 0; font-size: 13px; line-height: 1.8; color: var(--muted); }
+  .sm-only { display: none; }
+
+  /* 界面预览 */
+  .app-preview { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 64px; align-items: start; }
+  .app-copy p { margin: 18px 0 0; color: var(--ink-2); max-width: 26em; }
+  .app-copy .note {
+    margin-top: 26px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .phone {
+    width: 100%;
+    max-width: 390px;
+    border-radius: 18px;
+    background: var(--dark);
+    border: 1px solid var(--dark-line);
+    overflow: hidden;
+  }
+  .phone-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 22px 22px 20px;
+  }
+  .phone-id { flex: 1; min-width: 0; }
+  .phone-kicker {
+    font-family: var(--latin);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 1.8px;
+    color: var(--amber-ui);
+  }
+  .phone-title {
+    margin-top: 5px;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: .02em;
+    color: #f4f1ea;
+  }
+  .phone-actions { display: flex; gap: 8px; flex: none; }
+  .phone-btn {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #171c24;
+    border: 1px solid #2a303a;
+  }
+  .phone-btn svg { width: 19px; height: 19px; }
+  .phone-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 22px 18px;
+    font-family: var(--latin);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: #8a93a0;
+  }
+  .phone-rule { height: 1px; background: var(--dark-line); margin: 0 22px; }
+
+  /* 色与字 */
+  .color-type { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; }
+  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .sw { margin: 0; }
+  .sw-chip { height: 88px; border: 1px solid var(--line-soft); }
+  .sw-chip.dark { border-color: var(--dark-line); }
+  .sw dt { margin-top: 9px; font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
+  .sw dd { margin: 1px 0 0; font-family: var(--latin); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+  .spec { margin: 0; }
+  .spec-block { border-top: 1px solid var(--line-soft); padding: 18px 0 22px; }
+  .spec-block:first-child { border-top: 0; padding-top: 0; }
+  .spec-latin { font-family: var(--latin); font-size: clamp(30px, 3.4vw, 44px); font-weight: 700; letter-spacing: .18em; line-height: 1; }
+  .spec-cjk { font-size: clamp(46px, 5vw, 66px); font-weight: 700; line-height: 1.1; letter-spacing: .08em; }
+  .spec-cap { margin-top: 12px; font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .spec-body { margin: 0; max-width: 34em; font-size: 14px; line-height: 1.9; color: var(--ink-2); }
+
+  /* 用法 */
+  .rules { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 64px; align-items: start; }
+  .rule-list { margin: 0; padding: 0; }
+  .rule-list > div {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 16px;
+    padding: 15px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  .rule-list .n { font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--amber-text); padding-top: 4px; }
+  .rule-list dt { font-size: 14px; font-weight: 600; }
+  .rule-list dd { margin: 3px 0 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); }
+  .clearspace { margin: 0; }
+  .clearspace-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px;
+    background: var(--plate);
+    border: 1px dashed #bdb6a8;
+  }
+  .clearspace-box img { width: min(300px, 100%); }
+  .clearspace-cap { padding-top: 12px; font-size: 12px; color: var(--muted); }
+  .clearspace-cap b { font-family: var(--latin); font-weight: 700; color: var(--ink); letter-spacing: .06em; }
+
+  /* 页脚 */
+  .foot {
+    margin-top: 20px;
+    padding-top: 26px;
+    padding-bottom: 48px;
+    border-top: 1px solid var(--line);
+  }
+  .foot-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 40px; }
+  .foot h3 { margin: 0 0 10px; font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .files { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 28px; }
+  .files li { break-inside: avoid; font-family: var(--latin); font-size: 12px; letter-spacing: .03em; color: var(--ink-2); padding: 3px 0; }
+  .foot-meta { font-size: 12px; line-height: 1.9; color: var(--muted); text-align: right; }
+  .foot-meta b { display: block; font-family: var(--latin); font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--ink); }
+
+  @media (max-width: 900px) {
+    .intro-grid, .split, .app-preview, .color-type, .rules, .foot-grid { grid-template-columns: 1fr; gap: 38px; }
+    .app-preview { gap: 30px; }
+    .variants { grid-template-columns: 1fr; }
+    .intro { padding-top: 56px; padding-bottom: 48px; }
+    .hero-section { padding-bottom: 64px; }
+    .section { padding-bottom: 64px; }
+    .intro h1 { font-size: clamp(34px, 8vw, 48px); }
+    .lede { font-size: 16px; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 22px; }
+    .top { padding-top: 20px; }
+    .top-meta { font-size: 12px; letter-spacing: .12em; }
+    .top-nav { gap: 2px 16px; }
+    .facts { grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+    .crop { display: none; }
+    .hero { padding: 34px 22px; min-height: 0; }
+    .hero-cap { font-size: 12px; letter-spacing: .1em; }
+    .sec-head { gap: 12px; padding-bottom: 22px; }
+    .notes > div { grid-template-columns: 66px minmax(0, 1fr); gap: 12px; }
+    .variants { gap: 18px; }
+    .variant-plate { min-height: 200px; padding: 28px 20px; }
+    .variant-plate .lockup-img { width: min(290px, 100%); }
+    .icon-img { width: 132px; height: 132px; }
+    .scale-plate { padding: 26px 20px; }
+    .scale-row { gap: 26px 30px; }
+    .hide-sm { display: none; }
+    .sm-only { display: block; }
+    .phone-top { padding: 18px 18px 16px; }
+    .phone-rule { margin: 0 18px; }
+    .phone-foot { padding: 0 18px 16px; }
+    .phone-title { font-size: 22px; }
+    .phone-btn { width: 38px; height: 38px; }
+    .swatches { grid-template-columns: 1fr 1fr; }
+    .files { columns: 1; }
+    .foot-meta { text-align: left; }
+  }
+</style>
+</head>
+<body id="top">
+
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <a class="top-brand" href="#top" aria-label="移刻 MOBURN">
+        <img src="移刻-logo/moburn-mark-solid.svg" alt="">
+        <span class="top-cn">移刻</span>
+        <span class="top-en">MOBURN</span>
+      </a>
+      <div class="top-meta">品牌标识 / Brand identity<br>2026 · 数据光盘应用</div>
+    </div>
+    <nav class="top-nav" aria-label="页面目录">
+      <a href="#idea">构成</a>
+      <a href="#versions">版本</a>
+      <a href="#scale">尺寸</a>
+      <a href="#app">界面</a>
+      <a href="#colour">色与字</a>
+      <a href="#rules">用法</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="intro wrap">
+    <p class="eyebrow amber">移刻 / 移动端刻录</p>
+    <h1>一圈轨道，一道刻线。</h1>
+    <div class="intro-grid">
+      <p class="lede">
+        移刻是数据光盘应用的新名字：把刻录从桌面移到手边。英文名 MOBURN 由 mobile 与 burn 合成，六个字母，和中文名一样直白。标识没有画火焰，只留下盘上真实存在的两件事——一圈轨道，和一道写下去的刻线。
+      </p>
+      <dl class="facts">
+        <div><dt>中文名</dt><dd>移刻<small>yí kè / 移动刻录</small></dd></div>
+        <div><dt>英文名</dt><dd>MOBURN<small>mobile + burn</small></dd></div>
+        <div><dt>前身</dt><dd>UCRT 数据光盘<small>应用 ID 不变</small></dd></div>
+        <div><dt>用途</dt><dd>数据光盘刻录<small>CD-R / DVD-R / DVD-RW</small></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="hero-section wrap" aria-label="主标识">
+    <figure class="hero">
+      <span class="crop tl"></span><span class="crop tr"></span><span class="crop bl"></span><span class="crop br"></span>
+      <img src="移刻-logo/moburn-logo.svg" alt="移刻 MOBURN 横版标识：螺旋光盘与琥珀色刻线">
+    </figure>
+    <figcaption class="hero-cap">
+      <span>主标识 / Primary lockup</span>
+      <span>白底 · 横版 · 文字已转曲</span>
+    </figcaption>
+  </section>
+
+  <section class="section wrap" id="idea">
+    <div class="sec-head"><span class="idx">01</span><span class="label">构成 / Construction</span></div>
+    <div class="split">
+      <div>
+        <h2>不画火焰，画轨道。</h2>
+        <p>
+          刻录的直觉是火，但盘上的事实是一圈轨道和一道激光。标识把这两件事留下：轨道从外向内收，刻线从外向内切入；交汇的点，就是写下去的位置。
+        </p>
+        <dl class="notes">
+          <div>
+            <dt><span class="num">01</span>轨道</dt>
+            <dd>一条 1.9 圈的螺旋，代替常见的同心圆。它读起来是一张盘，而不是一个靶心。</dd>
+          </div>
+          <div>
+            <dt><span class="num">02</span>刻线</dt>
+            <dd>35° 的琥珀线从边缘进入，末端落在轨道上。它既是激光，也是「刻」这个动作。</dd>
+          </div>
+          <div>
+            <dt><span class="num">03</span>中心孔</dt>
+            <dd>R6 的空心圆保留盘片的识别度。没有它，螺旋只是一枚线圈。</dd>
+          </div>
+        </dl>
+      </div>
+      <figure class="diagram">
+        <div class="diagram-frame">
+          <svg viewBox="0 0 560 500" role="img" aria-label="标识构成：螺旋轨道、35 度刻线、中心孔与辅助线">
+            <defs>
+              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M20 0H0V20" fill="none" stroke="#efeae0" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect width="560" height="500" fill="#ffffff"/>
+            <rect x="40" y="30" width="480" height="440" fill="url(#grid)"/>
+            <rect x="40" y="30" width="480" height="440" fill="none" stroke="#e6e1d6" stroke-width="1"/>
+            <g stroke="#c9c2b4" fill="none">
+              <circle cx="280" cy="250" r="116" stroke-dasharray="3 5" stroke-width="1"/>
+              <line x1="280" y1="40" x2="280" y2="460" stroke-dasharray="2 6" stroke-width="1"/>
+              <line x1="60" y1="250" x2="500" y2="250" stroke-dasharray="2 6" stroke-width="1"/>
+            </g>
+            <line x1="280" y1="250" x2="403" y2="336" stroke="#d9821f" stroke-width="1" stroke-dasharray="4 4"/>
+            <path d="M340 250 A60 60 0 0 1 329.2 284.4" fill="none" stroke="#d9821f" stroke-width="1.5"/>
+            <image href="移刻-logo/moburn-mark.svg" x="120" y="90" width="320" height="320"/>
+          </svg>
+        </div>
+        <figcaption class="diagram-cap">轨道 1.9 圈 / 刻线 35° / 中心孔 R6</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" id="versions">
+    <div class="sec-head"><span class="idx">02</span><span class="label">版本 / Versions</span></div>
+    <h2>横版、图形、图标、反白。</h2>
+    <div class="variants" style="margin-top: 34px">
+      <figure class="variant">
+        <div class="variant-plate">
+          <img class="lockup-img" src="移刻-logo/moburn-logo.svg" alt="移刻 MOBURN 横版标识">
+        </div>
+        <figcaption class="variant-cap"><span><b>01 横版</b> 默认使用</span><span>白底</span></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant-plate">
+          <img class="mark-img" src="移刻-logo/moburn-mark.svg" alt="移刻图形标记：螺旋与刻线">
+        </div>
+        <figcaption class="variant-cap"><span><b>02 图形</b> 单独出现</span><span>白底</span></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant-plate icon-plate">
+          <img class="icon-img" src="移刻-logo/moburn-icon-1024.png" alt="移刻应用图标：白底圆角与螺旋标记">
+        </div>
+        <figcaption class="variant-cap"><span><b>03 应用图标</b> 白底圆角</span><span>1024 px</span></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant-plate dark">
+          <img class="lockup-img" src="移刻-logo/moburn-logo-dark.svg" alt="移刻 MOBURN 反白标识，用于深色界面">
+        </div>
+        <figcaption class="variant-cap"><span><b>04 反白</b> 深色界面与物料</span><span>#0B0D11</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" id="scale">
+    <div class="sec-head"><span class="idx">03</span><span class="label">尺度 / Scale</span></div>
+    <h2>直到 16 px，仍然是一张盘。</h2>
+    <div class="scale-plate" style="margin-top: 34px">
+      <div class="scale-row">
+        <div class="scale-item hide-sm"><img class="w360" src="移刻-logo/moburn-logo.svg" alt="横版标识 360 像素" style="width: 360px"><span class="cap">360 px</span></div>
+        <div class="scale-item"><img class="w240" src="移刻-logo/moburn-logo.svg" alt="横版标识 240 像素" style="width: 240px"><span class="cap">240 px</span></div>
+        <div class="scale-item"><img class="w160" src="移刻-logo/moburn-logo.svg" alt="横版标识 160 像素" style="width: 160px"><span class="cap">160 px</span></div>
+        <div class="scale-item"><img class="w120" src="移刻-logo/moburn-logo.svg" alt="横版标识 120 像素" style="width: 120px"><span class="cap">120 px · 最小横版</span></div>
+      </div>
+      <div class="scale-row">
+        <div class="scale-item"><img src="移刻-logo/moburn-mark-solid.svg" alt="实心标记 48 像素" style="width: 48px"><span class="cap">48 px</span></div>
+        <div class="scale-item"><img src="移刻-logo/moburn-mark-solid.svg" alt="实心标记 32 像素" style="width: 32px"><span class="cap">32 px</span></div>
+        <div class="scale-item"><img src="移刻-logo/moburn-mark-solid.svg" alt="实心标记 24 像素" style="width: 24px"><span class="cap">24 px</span></div>
+        <div class="scale-item"><img src="移刻-logo/moburn-mark-solid.svg" alt="实心标记 16 像素" style="width: 16px"><span class="cap">16 px · 最小图形</span></div>
+      </div>
+      <p class="scale-note">横版低于 160 px 时，螺旋会先糊掉，只剩一个圆点。图形单独使用时换用实心版；16 px 以下不再使用图形，改用纯文字。</p>
+      <p class="scale-note sm-only">窄屏上不显示 360 px 样张；其余样张为实际尺寸。</p>
+    </div>
+  </section>
+
+  <section class="section wrap" id="app">
+    <div class="sec-head"><span class="idx">04</span><span class="label">界面 / In app</span></div>
+    <div class="app-preview">
+      <div class="app-copy">
+        <h2>英文在上，中文在下。</h2>
+        <p>
+          应用顶部只使用文字标识：MOBURN 小字拉开字距，移刻用标题字重。它和主标识是同一组比例，只是去掉了图形，避免和右侧的弹出、刷新按钮争位置。
+        </p>
+        <p class="note">
+          英文名用界面主色琥珀，中文名用正文色；位置、字号、字距都沿用现有顶栏，只替换文字。深色界面用反白版本。
+        </p>
+      </div>
+      <div>
+        <div class="phone" aria-label="应用顶部预览">
+          <div class="phone-top">
+            <div class="phone-id">
+              <div class="phone-kicker">MOBURN</div>
+              <div class="phone-title">移刻</div>
+            </div>
+            <div class="phone-actions">
+              <span class="phone-btn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#f4f1ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 4v9"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M5 16h14v3H5z"/>
+                </svg>
+              </span>
+              <span class="phone-btn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#f4f1ea" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 11a8 8 0 1 0-2.3 6.6"/><path d="M20 4v7h-7"/>
+                </svg>
+              </span>
+            </div>
+          </div>
+          <div class="phone-rule"></div>
+          <div class="phone-foot"><span>顶部标识 · 390 px 示意</span><span>深色界面</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="colour">
+    <div class="sec-head"><span class="idx">05</span><span class="label">色与字 / Colour &amp; type</span></div>
+    <div class="color-type">
+      <div>
+        <dl class="swatches">
+          <div class="sw"><div class="sw-chip" style="background:#16181c"></div><dt>墨 / Ink</dt><dd>#16181C</dd></div>
+          <div class="sw"><div class="sw-chip" style="background:#d9821f"></div><dt>琥珀 / Amber</dt><dd>#D9821F</dd></div>
+          <div class="sw"><div class="sw-chip" style="background:#ffb35c"></div><dt>界面琥珀</dt><dd>#FFB35C</dd></div>
+          <div class="sw"><div class="sw-chip" style="background:#fbfaf7"></div><dt>纸白 / Paper</dt><dd>#FBFAF7</dd></div>
+          <div class="sw"><div class="sw-chip" style="background:#8a8377"></div><dt>暖灰 / Grey</dt><dd>#8A8377</dd></div>
+          <div class="sw"><div class="sw-chip dark" style="background:#0b0d11"></div><dt>深底 / Dark</dt><dd>#0B0D11</dd></div>
+        </dl>
+        <p class="scale-note">白底只用一个琥珀。深色界面把琥珀提亮到 #FFB35C，与按钮同色；其余留黑、留白。</p>
+      </div>
+      <figure class="spec">
+        <div class="spec-block">
+          <div class="spec-latin">MOBURN</div>
+          <div class="spec-cap">DIN Alternate Bold · 标识已转曲</div>
+        </div>
+        <div class="spec-block">
+          <div class="spec-cjk">移刻</div>
+          <div class="spec-cap">Noto Sans SC Bold · 系统回退 PingFang SC / Hiragino Sans GB</div>
+        </div>
+        <div class="spec-block">
+          <p class="spec-body">界面正文沿用系统中文无衬线字体。标识文件不依赖系统字体：全部文字已转为路径，换设备打开也不会变形。</p>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" id="rules">
+    <div class="sec-head"><span class="idx">06</span><span class="label">用法 / Rules</span></div>
+    <h2>四条就够。</h2>
+    <div class="rules" style="margin-top: 34px">
+      <dl class="rule-list">
+        <div><span class="n">01</span><div><dt>留白</dt><dd>标识四周至少留出 x；x = 图形标记高度的 1/4。不与标题、按钮、边框贴边。</dd></div></div>
+        <div><span class="n">02</span><div><dt>最小</dt><dd>横版不小于 120 px 宽；图形单独使用时用实心版，不小于 16 px。</dd></div></div>
+        <div><span class="n">03</span><div><dt>不改</dt><dd>不拉伸、不旋转、不加描边、阴影或渐变；不改变轨道与刻线的比例。</dd></div></div>
+        <div><span class="n">04</span><div><dt>颜色</dt><dd>白底用墨与 #D9821F；深底用米白与 #FFB35C；单色印刷只用墨。</dd></div></div>
+      </dl>
+      <figure class="clearspace">
+        <div class="clearspace-box">
+          <img src="移刻-logo/moburn-logo.svg" alt="横版标识的留白示意">
+        </div>
+        <figcaption class="clearspace-cap"><b>x</b> = 标记高度的 1/4 · 示意图留白 30 px</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <div class="foot-grid">
+    <div>
+      <h3>文件 / Files</h3>
+      <ul class="files">
+        <li>moburn-logo.svg</li>
+        <li>moburn-logo-white.svg</li>
+        <li>moburn-logo-dark.svg</li>
+        <li>moburn-mark.svg</li>
+        <li>moburn-mark-solid.svg</li>
+        <li>moburn-logo-white.png · 2048²</li>
+        <li>moburn-icon-1024.png</li>
+        <li>moburn-icon-round-1024.png</li>
+      </ul>
+    </div>
+    <div class="foot-meta">
+      <b>移刻 / MOBURN</b>
+      白底主标识 · 2026<br>
+      文件位于 原型/移刻-logo/
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

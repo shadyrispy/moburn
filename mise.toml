@@ -1,0 +1,36 @@
+# ローカルの開発環境(mise)。CI(.github/workflows/build.yml)と同じ JDK 17 でビルドする。
+# Gradle はラッパー(./gradlew)が 8.14.3 を取ってくるので、ここでは固定しない。
+[tools]
+java = "17.0.2"
+android-sdk = "22.0"
+
+# CI と同じ手順。初回は Gradle・依存関係・FFmpeg の取得で時間がかかる。
+[tasks.test]
+description = "移刻/MOBURN App とデータ盘ライブラリの単体テスト"
+# この端末では Maven Central への直結が遅いので、ローカルのミラー設定があれば使う
+run = """
+if [ -f .gradle/init/mirrors.gradle.kts ]; then
+  ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:testDebugUnitTest :ucrt-disc-core:testDebugUnitTest
+else
+  ./gradlew --no-daemon :app:testDebugUnitTest :ucrt-disc-core:testDebugUnitTest
+fi
+"""
+
+[tasks.build]
+description = "移刻/MOBURN デバッグ APK のビルド"
+run = """
+if [ -f .gradle/init/mirrors.gradle.kts ]; then
+  ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:assembleDebug
+else
+  ./gradlew --no-daemon :app:assembleDebug
+fi
+"""
+[tasks.release]
+description = "上架用 release APK（keystore.properties が必要）"
+run = """
+if [ -f .gradle/init/mirrors.gradle.kts ]; then
+  ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:assembleRelease
+else
+  ./gradlew --no-daemon :app:assembleRelease
+fi
+"""

@@ -1,0 +1,26 @@
+移刻 / MOBURN
+============
+
+MOBURN (Chinese: 移刻) is a data-disc app for Android, derived from
+UCRT (Uyatame CD Ripping Tool).
+Upstream: https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
+License: GNU General Public License v3.0 (see LICENSE).
+
+The data-disc engine in ucrt-disc-core (package com.uyatame.ucrt, sources under
+ucrt-disc-core/src/main/java) comes from the UCRT core. The app itself is
+com.uyatame.moburn. The application ID remains com.uyatame.cdripper.data.
+
+Third-party notices, including Apache License 2.0 dependencies and the
+palantir/isofilereader UDF test images, are in THIRD_PARTY_NOTICES.md.
+Test images are not included in the APK. The HFS test images were generated
+for this project.
+
+The 移刻 / MOBURN name and logo are original works. The UCRT name, Ensō logo
+and music-app resources are not part of this app.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
