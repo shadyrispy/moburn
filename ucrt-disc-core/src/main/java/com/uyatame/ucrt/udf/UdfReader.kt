@@ -628,7 +628,18 @@ object UdfReader {
             }
             if (flags == 3) {
                 if (len > MAX_AD_BYTES) throw IOException("UDF: AD continuation too large")
-                ad = readBytes(partition, block, len.toInt())
+                // ECMA-167 4/14.5: 后续 allocation extent 以 AED (tag 258) 开头，
+                // 数组从 +0x18 开始，长度在 +0x14；也兼容直接放裸 AD 的镜像。
+                val chunk = readBytes(partition, block, SECTOR)
+                ad = if (chunk.size >= 24 && u16(chunk, 0) == 258) {
+                    val adLen = u32(chunk, 0x14).toInt()
+                    if (adLen < 0 || 0x18 + adLen > chunk.size) {
+                        throw IOException("UDF: invalid AED length $adLen")
+                    }
+                    chunk.copyOfRange(0x18, 0x18 + adLen)
+                } else {
+                    chunk
+                }
                 pos = 0
                 continue
             }

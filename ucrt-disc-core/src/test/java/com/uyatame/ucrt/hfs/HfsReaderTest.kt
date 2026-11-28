@@ -30,6 +30,23 @@ class HfsReaderTest {
     }
 
     @Test
+    fun exposesResourceForkAsSidecar() {
+        val f = File("src/test/resources/hfs/hfs_rsrc.dmg")
+        assertTrue(f.exists())
+        ImageReader(f).use { reader ->
+            val sectors = (f.length() + 2047) / 2048
+            val tree = HfsReader.read(reader, sectors)
+            val sidecar = tree.children.firstOrNull { it.name == "._withrsrc.txt" } as? IsoFile
+                ?: error("._withrsrc.txt 不存在: ${tree.children.map { it.name }}")
+            assertEquals(286L, sidecar.size)
+            assertEquals(null, sidecar.readError)
+            val out = ByteArrayOutputStream()
+            DataReader(reader).copy(sidecar, out)
+            assertEquals(286, out.size())
+        }
+    }
+
+    @Test
     fun readsFileWithExtentsOverflow() {
         val f = File("src/test/resources/hfs/hfs_fragmented.dmg")
         assertTrue(f.exists())

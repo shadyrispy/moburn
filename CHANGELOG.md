@@ -7,6 +7,7 @@
 - 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT）
 - 支持 UDF 2.50/2.60 的 Metadata Partition，以及 BD-R/BD-RE、DVD-RAM、DVD+R DL 的 profile
 - 支持读取 HFS classic（HFS Standard）：APM/裸卷、extents overflow；资源叉显示为 `._名称`
+- UDF 读取支持 AED（Allocation Extent Descriptor）链式 allocation descriptor
 - HFS+ 支持多叶 Catalog、extents overflow、symlink 目标、硬链接和资源叉
 - UDF Metadata Partition 的 Mirror File 复制到独立 extent，生成 Metadata Bitmap File，并按 32 块分配单元布局
 - ISO+UDF bridge 的大目录树把 ISO 元数据移到 UDF 数据之后，不再受 38..255 限制
