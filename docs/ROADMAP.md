@@ -73,7 +73,7 @@ P0-4a / P0-4b 已完成。bridge 已支持到目录树。
 
 | 项目 | 现状 | 差距 / 备注 |
 |---|---|---|
-| ISO9660 写入 | Level 3 + Joliet + Rock Ridge、multi-session | 超过 4 GB 的文件未验证 |
+| ISO9660 写入 | Level 3 + Joliet + Rock Ridge、multi-session、multi-extent | 实际超过 4 GB 的文件未验证 |
 | UDF 读取 | 1.02 / 1.50 / 2.00 / 2.01 / 2.50 / 2.60 | 仅读取。VAT 的旧格式已测试 |
 | HFS+ 读取 | APM/GPT、HFS+/HFSX | decmpfs、symlink、hardlink 的实际数据展开未支持 |
 | UDF 写入 | UDF 1.02/2.01/2.50/2.60、VAT、ISO+UDF bridge、目录树 | 实际介质写入未支持 |
@@ -207,7 +207,7 @@ N-1        AVDP (reserve)
 | P0-5 | App 集成 | 格式选择、进度、结果、失败时的提示、README/CHANGELOG | 3-5 天 |
 | P0-6 | DVD-R 0x0B 修复 | 将 0x0B 加入支持的 profile，补上容量/状态判定测试 | 0.5 天 |
 | P1-1 | UDF 2.01 纯 UDF | EFE、超过 4 GB、文件数多的目录 | 部分完成（multi-extent 已实现，超大实文件待测） |
-| P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 1 周 |
+| P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 已完成（软件层面，实际超过 4 GB 待测） |
 | P1-3 | HFS+ decmpfs 读取 | 压缩文件的展开、整理 symlink/hardlink 的处理 | 3-5 天 |
 | P1-4 | DVD+R 单层 | 添加 profile、实机写入、更新 README | 3-5 天 |
 | P2-1 | UDF 追加写入 / VAT | Virtual Partition/VAT、读取既有树的 append（整体重写） | 已完成（in-place 延期到 P3） |
@@ -308,6 +308,7 @@ N-1        AVDP (reserve)
 ### P1-1 UDF 2.01
 
 - [x] EFE（Extended File Entry）、64 位信息长度、多个 extent。
+- [x] multi-extent 规划、写入与读回（3 MiB 文件按 1 MiB 切分验证）
 - [ ] 实际超过 4 GB 单文件的完整写入/读回测试。
 - 将 UDF 2.01 的 LVD / partition map 与 1.02 分开。
 - 超过 4 GB 的文件以流方式写入，不载入内存。
@@ -350,7 +351,7 @@ N-1        AVDP (reserve)
 
 **P1 的未完成部分**
 - UDF 2.01 实际超过 4 GB 单文件的完整写入/读回测试（multi-extent 机制已实现）。
-- ISO9660 Level 3 的超过 4 GB multi-extent。
+- ISO9660 Level 3 的超过 4 GB multi-extent 实文件测试（机制已实现）。
 - HFS+ 的 decmpfs（LZFSE/LZVN/zlib）、symlink/hardlink 解析。
 - DVD+R 单层的实机写入确认。
 

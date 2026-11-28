@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- ISO9660 Level 3 支持 multi-extent 大文件（超过 4 GB 的文件按 extent 拆分）
 - UDF 2.01/2.50 支持多 extent 文件布局，可写入超过单 extent 上限的大文件
 - 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT）
 - 支持 UDF 2.50/2.60 的 Metadata Partition，以及 BD-R/BD-RE、DVD-RAM、DVD+R DL 的 profile

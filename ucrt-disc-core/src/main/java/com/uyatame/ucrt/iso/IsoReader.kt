@@ -96,6 +96,7 @@ object IsoReader {
         var off = 0
         var rrName: String? = null
         var mtime = dir.modified
+        var pending: PendingFile? = null
         while (off + 33 <= data.size) {
             val len = data[off].toInt() and 0xFF
             if (len == 0) {
@@ -149,28 +150,72 @@ object IsoReader {
                     String(nameBytes, Charsets.US_ASCII).substringBefore(';').trimEnd('.')
                 }
                 if (name.isNotEmpty()) {
-                    if ((flags and 0x80) != 0) {
-                        throw IOException("files over 4GB with multiple extents are not supported yet: $name")
-                    }
                     val mod = tf ?: isoTime.takeIf { it != Long.MIN_VALUE } ?: mtime
-                    if ((flags and 0x02) != 0) {
-                        val child = IsoDir(name, mod)
-                        child.extent = ext
-                        // 既有目录在新会话中重建
-                        child.isNew = true
-                        dir.add(child)
-                        if (ext > 0 && visited.add(ext)) {
-                            parseDir(device, child, ext, sz, joliet, depth + 1, visited, suspSkip)
+                    if ((flags and 0x80) != 0) {
+                        if ((flags and 0x02) != 0) {
+                            throw IOException("multi-extent directories are not supported: $name")
+                        }
+                        val current = pending
+                        if (current == null) {
+                            pending = PendingFile(name, mod, ext, sz)
+                        } else {
+                            if (current.name != name) {
+                                throw IOException("multi-extent file name changed: ${current.name} -> $name")
+                            }
+                            current.add(ext, sz)
                         }
                     } else {
-                        val file = IsoFile(name, mod, sz, source = null)
-                        file.extent = ext
-                        file.isNew = false
-                        dir.add(file)
+                        val current = pending
+                        if (current != null) {
+                            if (current.name != name) {
+                                throw IOException("multi-extent file name changed: ${current.name} -> $name")
+                            }
+                            current.add(ext, sz)
+                            val file = IsoFile(current.name, current.modified, current.size, source = null)
+                            file.extent = current.extents.first().lba
+                            file.extents = current.extents.toList()
+                            file.isNew = false
+                            dir.add(file)
+                            pending = null
+                        } else if ((flags and 0x02) != 0) {
+                            val child = IsoDir(name, mod)
+                            child.extent = ext
+                            // 既有目录在新会话中重建
+                            child.isNew = true
+                            dir.add(child)
+                            if (ext > 0 && visited.add(ext)) {
+                                parseDir(device, child, ext, sz, joliet, depth + 1, visited, suspSkip)
+                            }
+                        } else {
+                            val file = IsoFile(name, mod, sz, source = null)
+                            file.extent = ext
+                            file.isNew = false
+                            dir.add(file)
+                        }
                     }
                 }
             }
             off += len
+        }
+        if (pending != null) {
+            throw IOException("incomplete multi-extent file: ${pending!!.name}")
+        }
+    }
+
+    private class PendingFile(
+        val name: String,
+        val modified: Long,
+        firstExtent: Long,
+        firstSize: Long,
+    ) {
+        val extents = ArrayList<FileExtent>()
+        var size: Long = 0
+
+        init { add(firstExtent, firstSize) }
+
+        fun add(extent: Long, length: Long) {
+            extents += FileExtent(extent, length)
+            size += length
         }
     }
 

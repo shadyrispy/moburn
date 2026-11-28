@@ -31,6 +31,8 @@ class IsoWriteOptions(
      * 为 1 时照旧（用于 CD-R / DVD-R）。
      */
     val packetSectors: Int = 1,
+    /** 测试用：单条 ISO 目录记录的最大字节数。默认接近 4 GiB-1。 */
+    val maxFileExtentBytes: Long = 0xFFFFF800L,
 )
 
 class MetadataBlock(val lba: Long, val data: ByteArray)
@@ -104,11 +106,6 @@ object IsoWriter {
                         if (child.name.isEmpty() || child.name == "." || child.name == "..") {
                             throw IOException("invalid file name: '${child.name}'")
                         }
-                        if (child.size > 0xFFFF_FFFFL) {
-                            throw IOException(
-                                "files over 4GB cannot be written yet: ${child.name} (${child.size} bytes)",
-                            )
-                        }
                         if (!seenFiles.add(child)) throw IOException("same file appears in multiple places: ${child.name}")
                         if (child.isNew && child.source == null) {
                             throw IOException("new file has no source: ${child.name}")
@@ -136,8 +133,8 @@ object IsoWriter {
 
         // 先确定记录的长度（extent 的值不影响长度）
         for (dp in dirPlans) {
-            dp.isoRecords = buildSpecs(dp, dirByNode, fileByNode, joliet = false)
-            dp.jolietRecords = if (opt.joliet) buildSpecs(dp, dirByNode, fileByNode, joliet = true) else emptyList()
+            dp.isoRecords = buildSpecs(dp, dirByNode, fileByNode, joliet = false, opt.maxFileExtentBytes)
+            dp.jolietRecords = if (opt.joliet) buildSpecs(dp, dirByNode, fileByNode, joliet = true, opt.maxFileExtentBytes) else emptyList()
             dp.isoSize = align(
                 dp.isoRecords.sumOf {
                     recordLength(it.name.size, it.rrName?.size, it.rootDot, opt.rockRidge)
@@ -495,6 +492,12 @@ object IsoWriter {
         val filePlan: FilePlan? = null,
         val dot: Dot = Dot.NONE,
         val rootDot: Boolean = false,
+        /** マルチエクステント時の開始セクター(ファイル先頭から) */
+        val extentSectorOffset: Long = 0,
+        /** このレコードが表すバイト数。-1 ならファイル全体 */
+        val recordSize: Long = -1,
+        /** まだ後続の extent がある(フラグ 0x80) */
+        val multiExtent: Boolean = false,
     )
 
     private fun buildSpecs(
@@ -502,6 +505,7 @@ object IsoWriter {
         dirByNode: IdentityHashMap<IsoDir, DirPlan>,
         fileByNode: IdentityHashMap<IsoFile, FilePlan>,
         joliet: Boolean,
+        maxFileExtent: Long,
     ): List<RecordSpec> {
         val out = ArrayList<RecordSpec>()
         out.add(
@@ -537,15 +541,36 @@ object IsoWriter {
             )
         }
         for (fp in dp.files) {
-            out.add(
-                RecordSpec(
-                    if (joliet) fp.jolietId else fp.isoId,
-                    false,
-                    fp.file.modified,
-                    if (joliet) null else fp.file.name.toByteArray(Charsets.UTF_8),
-                    filePlan = fp,
-                ),
-            )
+            if (fp.file.size <= maxFileExtent) {
+                out.add(
+                    RecordSpec(
+                        if (joliet) fp.jolietId else fp.isoId,
+                        false,
+                        fp.file.modified,
+                        if (joliet) null else fp.file.name.toByteArray(Charsets.UTF_8),
+                        filePlan = fp,
+                    ),
+                )
+            } else {
+                var offset = 0L
+                while (offset < fp.file.size) {
+                    val length = minOf(maxFileExtent, fp.file.size - offset)
+                    val last = offset + length >= fp.file.size
+                    out.add(
+                        RecordSpec(
+                            if (joliet) fp.jolietId else fp.isoId,
+                            false,
+                            fp.file.modified,
+                            if (joliet) null else fp.file.name.toByteArray(Charsets.UTF_8),
+                            filePlan = fp,
+                            extentSectorOffset = offset / SECTOR,
+                            recordSize = length,
+                            multiExtent = !last,
+                        ),
+                    )
+                    offset += length
+                }
+            }
         }
         // "." 和 ".." 之后按标识符的字节顺序排列（ISO9660 的规定）
         val head = out.take(2)
@@ -588,7 +613,14 @@ object IsoWriter {
                     if (joliet) spec.dirPlan.jolietSize else spec.dirPlan.isoSize,
                     true,
                 )
-                else -> Triple(spec.filePlan!!.file.extent, spec.filePlan.file.size, false)
+                else -> {
+                    val fp = spec.filePlan!!
+                    Triple(
+                        fp.file.extent + spec.extentSectorOffset,
+                        if (spec.recordSize >= 0) spec.recordSize else fp.file.size,
+                        false,
+                    )
+                }
             }
             val rec = record(
                 name = spec.name,
@@ -599,6 +631,7 @@ object IsoWriter {
                 rrName = spec.rrName,
                 rootDot = spec.rootDot,
                 rockRidge = rockRidge,
+                multiExtent = spec.multiExtent,
             )
             out.write(rec)
         }
@@ -619,6 +652,7 @@ object IsoWriter {
         rrName: ByteArray?,
         rootDot: Boolean,
         rockRidge: Boolean,
+        multiExtent: Boolean,
     ): ByteArray {
         val base = 33 + name.size + (if (name.size % 2 == 0) 1 else 0)
         val body = ArrayList<ByteArray>()
@@ -650,7 +684,7 @@ object IsoWriter {
         both32(extent).copyInto(out, 2)
         both32(size).copyInto(out, 10)
         iso7(mtime).copyInto(out, 18)
-        out[25] = (if (isDir) 0x02 else 0x00).toByte()
+        out[25] = ((if (isDir) 0x02 else 0x00) or (if (multiExtent) 0x80 else 0x00)).toByte()
         out[26] = 0
         out[27] = 0
         both16(1).copyInto(out, 28)
@@ -756,6 +790,7 @@ object IsoWriter {
             true,
             opt.now,
             null,
+            false,
             false,
             false,
         )

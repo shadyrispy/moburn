@@ -158,14 +158,16 @@ class IsoRoundTripTest {
         }
     }
 
-    @Test(expected = java.io.IOException::class)
-    fun fileOver4GbIsRejected() {
+    @Test
+    fun fileOver4GbIsPlannedWithMultiExtent() {
         val file = tmp.newFile("big.iso")
         SparseDiscDevice(file, capacitySectors = 3_000_000).use { dev ->
             val root = IsoDir("").add(
                 IsoFile("big.bin", 1, 0x1_0000_0000L, BytesIsoSource(ByteArray(0))),
             )
-            IsoWriter.plan(root, IsoWriteOptions(0), dev.capacitySectors)
+            val layout = IsoWriter.plan(root, IsoWriteOptions(0), dev.capacitySectors)
+            // 4 GiB 文件按约 4 GiB 上限切成两条记录，总布局应超过单文件大小。
+            assertTrue(layout.totalSectors > 0x1_0000_0000L / 2048)
         }
     }
 
