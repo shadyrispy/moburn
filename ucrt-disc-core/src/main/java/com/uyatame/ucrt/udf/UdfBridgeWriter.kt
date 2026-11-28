@@ -189,8 +189,8 @@ object UdfBridgeWriter {
         for (dp in dirPlans) {
             dp.isoRecords = buildSpecs(dp, joliet = false)
             dp.jolietRecords = buildSpecs(dp, joliet = true)
-            dp.isoSize = dirDataSize(dp.isoRecords).toLong()
-            dp.jolietSize = dirDataSize(dp.jolietRecords).toLong()
+            dp.isoSize = dirDataSize(dp.isoRecords, rockRidge = true).toLong()
+            dp.jolietSize = dirDataSize(dp.jolietRecords, rockRidge = false).toLong()
         }
         val isoPathSize = dirPlans.sumOf { pathRecordSize(it.isoId.size).toLong() }
         val jolietPathSize = dirPlans.sumOf { pathRecordSize(it.jolietId.size).toLong() }
@@ -353,17 +353,23 @@ object UdfBridgeWriter {
         val dot: Int,
         val dirPlan: DirPlan?,
         val filePlan: FilePlan?,
+        /** Rock Ridge 的原始 UTF-8 名称（"." / ".." 为 null） */
+        val rrName: ByteArray?,
+        /** 根目录的 "." 记录需要 SP 条目 */
+        val rootDot: Boolean,
     )
 
     private fun buildSpecs(dp: DirPlan, joliet: Boolean): List<RecordSpec> {
         val out = ArrayList<RecordSpec>()
-        out.add(RecordSpec(byteArrayOf(0), dp.dir.modified, 1, dp, null))
-        out.add(RecordSpec(byteArrayOf(1), dp.dir.modified, 2, dp.parent, null))
+        out.add(RecordSpec(byteArrayOf(0), dp.dir.modified, 1, dp, null, null, dp.parent == null))
+        out.add(RecordSpec(byteArrayOf(1), dp.dir.modified, 2, dp.parent, null, null, false))
         for (sub in dp.subdirs) {
-            out.add(RecordSpec(if (joliet) sub.jolietId else sub.isoId, sub.dir.modified, 0, sub, null))
+            val rr = if (joliet) null else sub.dir.name.toByteArray(Charsets.UTF_8)
+            out.add(RecordSpec(if (joliet) sub.jolietId else sub.isoId, sub.dir.modified, 0, sub, null, rr, false))
         }
         for (fp in dp.files) {
-            out.add(RecordSpec(if (joliet) fp.jolietId else fp.isoId, fp.file.modified, 0, null, fp))
+            val rr = if (joliet) null else fp.file.name.toByteArray(Charsets.UTF_8)
+            out.add(RecordSpec(if (joliet) fp.jolietId else fp.isoId, fp.file.modified, 0, null, fp, rr, false))
         }
         // "." 与 ".." 之后，按标识符的字节顺序排列（ISO9660 的规定）
         val head = out.take(2)
@@ -401,10 +407,10 @@ object UdfBridgeWriter {
 
     // ---- ISO9660 ----
 
-    private fun dirDataSize(specs: List<RecordSpec>): Int {
+    private fun dirDataSize(specs: List<RecordSpec>, rockRidge: Boolean): Int {
         var off = 0
         for (spec in specs) {
-            val len = recordLength(spec.name.size)
+            val len = recordLength(spec.name.size, spec.rrName?.size, spec.rootDot, rockRidge)
             // 记录不能跨越扇区边界
             if ((off % SECTOR) + len > SECTOR) off = ((off / SECTOR) + 1) * SECTOR
             off += len
@@ -419,7 +425,7 @@ object UdfBridgeWriter {
         var off = 0
         for (spec in specs) {
             val (extent, size, isDir) = resolveSpec(dp, spec, joliet)
-            val rec = isoRecord(spec.name, extent, size, isDir, spec.mtime)
+            val rec = isoRecord(spec.name, extent, size, isDir, spec.mtime, spec.rrName, spec.rootDot, !joliet)
             if ((off % SECTOR) + rec.size > SECTOR) off = ((off / SECTOR) + 1) * SECTOR
             if (off + rec.size > total) throw IOException("directory data exceeds plan")
             rec.copyInto(out, off)
@@ -428,9 +434,39 @@ object UdfBridgeWriter {
         return out
     }
 
-    /** ISO9660 的目录记录。不附加 Rock Ridge（名称通过 Joliet 传达） */
-    private fun isoRecord(name: ByteArray, extent: Long, size: Long, isDir: Boolean, mtime: Long): ByteArray {
-        val out = ByteArray(recordLength(name.size))
+    /** ISO9660 的目录记录。非 Joliet 时附加最小的 Rock Ridge（SP/PX/TF/RR/NM）。 */
+    private fun isoRecord(
+        name: ByteArray,
+        extent: Long,
+        size: Long,
+        isDir: Boolean,
+        mtime: Long,
+        rrName: ByteArray?,
+        rootDot: Boolean,
+        rockRidge: Boolean,
+    ): ByteArray {
+        val base = 33 + name.size + (if (name.size % 2 == 0) 1 else 0)
+        val body = ArrayList<ByteArray>()
+        if (rockRidge) {
+            if (rootDot) body.add(spEntry())
+            body.add(pxEntry(if (isDir) 0x41ED else 0x81A4, if (isDir) 2 else 1, 0, 0, 0))
+            body.add(tfEntry(mtime))
+            val maxName = if (rrName != null && rrName.isNotEmpty()) {
+                (255 - base - (if (rootDot) 7 else 0) - 44 - 12 - 5 - 5 - 1).coerceAtLeast(0)
+            } else {
+                0
+            }
+            if (rrName != null && rrName.isNotEmpty() && maxName > 0) {
+                body.add(rrEntry(0x89))
+                body.add(nmEntry(truncateUtf8(rrName, maxName)))
+            } else {
+                body.add(rrEntry(0x81))
+            }
+        }
+        val susp = concat(body)
+        if (base + susp.size > 255) throw IOException("directory record exceeds 255 bytes")
+        val pad = if (susp.size % 2 == 1) 1 else 0
+        val out = ByteArray(base + susp.size + pad)
         out[0] = out.size.toByte()
         out[1] = 0
         both32(extent).copyInto(out, 2)
@@ -442,10 +478,64 @@ object UdfBridgeWriter {
         both16(1).copyInto(out, 28)
         out[32] = name.size.toByte()
         name.copyInto(out, 33)
+        if (name.size % 2 == 0) out[33 + name.size] = 0
+        susp.copyInto(out, base)
         return out
     }
 
-    private fun recordLength(nameLen: Int): Int = 33 + nameLen + (if (nameLen % 2 == 0) 1 else 0)
+    private fun recordLength(
+        nameLen: Int,
+        rrNameLen: Int?,
+        rootDot: Boolean,
+        rockRidge: Boolean,
+    ): Int {
+        val base = 33 + nameLen + (if (nameLen % 2 == 0) 1 else 0)
+        if (!rockRidge) return base
+        val maxName = if (rrNameLen != null && rrNameLen > 0) {
+            (255 - base - (if (rootDot) 7 else 0) - 44 - 12 - 5 - 5 - 1).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val susp = (if (rootDot) 7 else 0) + 44 + 12 +
+            if (rrNameLen != null && rrNameLen > 0 && maxName > 0) 5 + 5 + minOf(rrNameLen, maxName) else 5
+        return base + susp + (susp % 2)
+    }
+
+    private fun spEntry(): ByteArray = susp("SP", byteArrayOf(0xBE.toByte(), 0xEF.toByte(), 0))
+    private fun rrEntry(flags: Int): ByteArray = susp("RR", byteArrayOf(flags.toByte()))
+    private fun tfEntry(mtime: Long): ByteArray = susp("TF", byteArrayOf(0x02) + iso7(mtime))
+    private fun nmEntry(name: ByteArray): ByteArray = susp("NM", byteArrayOf(0) + name)
+    private fun pxEntry(mode: Int, links: Int, uid: Int, gid: Int, serial: Int): ByteArray =
+        susp("PX", both32(mode.toLong()) + both32(links.toLong()) + both32(uid.toLong()) + both32(gid.toLong()) + both32(serial.toLong()))
+
+    private fun susp(sig: String, body: ByteArray): ByteArray {
+        require(body.size + 4 <= 255) { "SUSP entry too long" }
+        val d = ByteArray(body.size + 4)
+        sig.toByteArray(Charsets.US_ASCII).copyInto(d, 0)
+        d[2] = (body.size + 4).toByte()
+        d[3] = 1
+        body.copyInto(d, 4)
+        return d
+    }
+
+    private fun concat(items: List<ByteArray>): ByteArray {
+        val n = items.sumOf { it.size }
+        val out = ByteArray(n)
+        var p = 0
+        for (b in items) {
+            b.copyInto(out, p)
+            p += b.size
+        }
+        return out
+    }
+
+    /** 截断到 max 字节以内，避免在 UTF-8 字符中间截断 */
+    private fun truncateUtf8(bytes: ByteArray, max: Int): ByteArray {
+        if (bytes.size <= max) return bytes
+        var n = max.coerceAtLeast(0)
+        while (n > 0 && n < bytes.size && (bytes[n].toInt() and 0xC0) == 0x80) n--
+        return bytes.copyOf(n)
+    }
 
     private fun volumeDescriptor(
         capacity: Long,
@@ -478,6 +568,9 @@ object UdfBridgeWriter {
             if (joliet) rootPlan.jolietSize else rootPlan.isoSize,
             true,
             now,
+            null,
+            false,
+            false,
         )
         rootRec.copyInto(d, 156)
         if (joliet) {

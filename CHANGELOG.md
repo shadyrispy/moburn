@@ -10,7 +10,7 @@
 - UDF 读取支持 AED（Allocation Extent Descriptor）链式 allocation descriptor
 - HFS+ 支持多叶 Catalog、extents overflow、symlink 目标、硬链接和资源叉
 - UDF Metadata Partition 的 Mirror File 复制到独立 extent，生成 Metadata Bitmap File，并按 32 块分配单元布局
-- ISO+UDF bridge 的大目录树把 ISO 元数据移到 UDF 数据之后，不再受 38..255 限制
+- ISO+UDF bridge 支持 Rock Ridge，大目录树把 ISO 元数据移到 UDF 数据之后，不再受 38..255 限制
 - 生成 UDF VAT 映像，并向已有映像追加文件（整体重写方式）；大目录的跨块 VAT 登记已修复
 - 注：BD-R/BD-RE、DVD-RAM、DVD+R DL、HFS classic 尚未做真机验证
 

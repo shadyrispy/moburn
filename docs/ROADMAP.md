@@ -77,7 +77,7 @@ P0-4a / P0-4b 已完成。bridge 已支持到目录树。
 | UDF 读取 | 1.02 / 1.50 / 2.00 / 2.01 / 2.50 / 2.60 | 仅读取。VAT 的旧格式已测试 |
 | HFS+ 读取 | APM/GPT、HFS+/HFSX、Extents Overflow、symlink/hardlink、资源叉 | decmpfs 压缩文件未支持 |
 | UDF 写入 | UDF 1.02/2.01/2.50/2.60、VAT、ISO+UDF bridge、目录树 | 实际介质写入未支持 |
-| UDF bridge | ISO9660 + Joliet + UDF 1.02，共享 extent | 不支持 Rock Ridge；大树的 ISO 元数据放在 UDF 数据之后 |
+| UDF bridge | ISO9660 + Joliet + Rock Ridge + UDF 1.02，共享 extent | 大树的 ISO 元数据放在 UDF 数据之后 |
 | CD-R / CD-RW | 支持写入 | 剩余实机 CD-RW 重新测试 |
 | DVD-R | 支持 0x11 | 0x0B（DVD-R sequential）未包含在 `isSupportedProfile` 中 |
 | DVD-RW | 0x14 sequential / 0x13 restricted overwrite | 完全擦除耗时 17 分钟。快速擦除容易以 5/64 失败 |
@@ -357,7 +357,7 @@ N-1        AVDP (reserve)
 - DVD+R 单层的实机写入确认。
 
 **P2 的软件层面限制**
-- `UdfBridgeWriter`: 不支持 Rock Ridge；ISO 元数据超过 38..255 时移到分区内的文件数据之后。
+- `UdfBridgeWriter`: ISO 元数据超过 38..255 时移到分区内的文件数据之后（Rock Ridge 已支持）。
 - `UdfVatWriter`: append 仅支持整体重写。
 - 原始的 `DataBurner.burnRawImage` 仍偏调试入口（驱动器抽象化、失败时 UI 的整理）。
 
