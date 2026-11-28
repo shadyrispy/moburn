@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- UDF 2.01/2.50 支持多 extent 文件布局，可写入超过单 extent 上限的大文件
 - 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT）
 - 支持 UDF 2.50/2.60 的 Metadata Partition，以及 BD-R/BD-RE、DVD-RAM、DVD+R DL 的 profile
 - 支持读取 HFS classic（HFS Standard）：APM/裸卷、extents overflow；资源叉显示为 `._名称`

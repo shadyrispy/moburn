@@ -206,7 +206,7 @@ N-1        AVDP (reserve)
 | P0-4 | UDF bridge 写入器 MVP | 用 ISO+UDF 写入目录 + 小于 4 GB 的普通文件，两个 reader 都能读取 | 1.5-2 周 |
 | P0-5 | App 集成 | 格式选择、进度、结果、失败时的提示、README/CHANGELOG | 3-5 天 |
 | P0-6 | DVD-R 0x0B 修复 | 将 0x0B 加入支持的 profile，补上容量/状态判定测试 | 0.5 天 |
-| P1-1 | UDF 2.01 纯 UDF | EFE、超过 4 GB、文件数多的目录 | 1.5-2 周 |
+| P1-1 | UDF 2.01 纯 UDF | EFE、超过 4 GB、文件数多的目录 | 部分完成（multi-extent 已实现，超大实文件待测） |
 | P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 1 周 |
 | P1-3 | HFS+ decmpfs 读取 | 压缩文件的展开、整理 symlink/hardlink 的处理 | 3-5 天 |
 | P1-4 | DVD+R 单层 | 添加 profile、实机写入、更新 README | 3-5 天 |
@@ -227,7 +227,7 @@ N-1        AVDP (reserve)
   确认 macOS 挂载和 `fsck_udf -n` clean。
 - **P0-4b**: 用 `UdfBridgeWriter` 以 ISO+UDF 1.02 共享目录树和多个文件。确认 `UdfReader`/`IsoReader` 和 macOS mount。
 - **P0-5**: 在 App 中加入 ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT 的选择，并接通 UDF 镜像生成→raw 写入路径。默认为 ISO+UDF bridge。
-- **P1-1（UDF 2.01）**: 已实现 EFE 写入。确认 `UdfReader` 和 macOS 的 `fsck_udf -n` clean。
+- **P1-1（UDF 2.01）**: EFE、64 位尺寸和多 extent 已实现；用 1 MiB 切分测试了 3 MiB 文件的多 extent 读写。实际超过 4 GB 的单文件尚未做长时间读写测试。
 - **P2-2（介质/revision）**: 已实现到 DVD+R / DVD+R DL / DVD-RAM / BD-R / BD-RE 的 profile 与容量、
   BD-RE Quick Reformat / DVD-RAM Full Format 的 SCSI Format List、纯 UDF 2.50/2.60、
   `UdfMetadataWriter` 的 Metadata Partition（已确认 macOS mount）。
@@ -307,7 +307,8 @@ N-1        AVDP (reserve)
 
 ### P1-1 UDF 2.01
 
-- EFE（Extended File Entry）、64 位信息长度、多个 extent。
+- [x] EFE（Extended File Entry）、64 位信息长度、多个 extent。
+- [ ] 实际超过 4 GB 单文件的完整写入/读回测试。
 - 将 UDF 2.01 的 LVD / partition map 与 1.02 分开。
 - 超过 4 GB 的文件以流方式写入，不载入内存。
 - 与 `UdfReader` 的 2.01 测试镜像做往返验证。
@@ -348,7 +349,7 @@ N-1        AVDP (reserve)
 - BD-RE / DVD-RAM / DVD+R DL / HFS classic 的实机验证。
 
 **P1 的未完成部分**
-- UDF 2.01 的超过 4 GB 文件（多个 extent、EFE 的 64 位尺寸）。
+- UDF 2.01 实际超过 4 GB 单文件的完整写入/读回测试（multi-extent 机制已实现）。
 - ISO9660 Level 3 的超过 4 GB multi-extent。
 - HFS+ 的 decmpfs（LZFSE/LZVN/zlib）、symlink/hardlink 解析。
 - DVD+R 单层的实机写入确认。

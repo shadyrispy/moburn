@@ -75,6 +75,7 @@ internal object UdfMetadataWriter {
     private const val MAP_AREA_OFFSET = 440
 
     private const val MAX_EXTENT = 0x3FFF_FFFFL
+    private val extentLimit = ThreadLocal<Long>()
 
     /** 放置元数据的 Physical Partition 的编号 */
     private const val PHYSICAL_PARTITION = 0
@@ -102,7 +103,9 @@ internal object UdfMetadataWriter {
         timestamp: UdfTimestamp,
         root: IsoDir,
         rev: UdfRevision = UdfRevision.UDF_2_50,
+        maxExtentBytes: Long = MAX_EXTENT,
     ) {
+        extentLimit.set(maxExtentBytes.coerceIn(1L, MAX_EXTENT))
         require(rev == UdfRevision.UDF_2_50 || rev == UdfRevision.UDF_2_60) {
             "Metadata Partition is only available with UDF 2.50/2.60: $rev"
         }
@@ -156,8 +159,7 @@ internal object UdfMetadataWriter {
         val fileLayouts = LinkedHashMap<IsoFile, FileLayout>()
         for (f in files) {
             if (f.source == null) throw IOException("no content to write to UDF: ${f.name}")
-            if (f.size > MAX_EXTENT) throw IOException("exceeds single extent limit: ${f.name} (${f.size} bytes)")
-            val l = FileLayout(f, ((f.size + SECTOR - 1) / SECTOR).toInt())
+            val l = FileLayout(f, (f.size + SECTOR - 1) / SECTOR)
             l.feBlock = nextMeta
             fileLayouts[f] = l
             nextMeta += 1
@@ -232,10 +234,10 @@ internal object UdfMetadataWriter {
         }
 
         for (l in fileLayouts.values) {
-            val allocation = if (l.dataSectors == 0) {
+            val allocation = if (l.dataSectors == 0L) {
                 ByteArray(0)
             } else {
-                longAd(l.file.size, l.dataBlock, PHYSICAL_PARTITION)
+                fileAllocation(l)
             }
             val fe = extendedFileEntry(
                 location = l.feBlock,
@@ -292,7 +294,7 @@ internal object UdfMetadataWriter {
         var dataBlock: Long = 0
     }
 
-    private class FileLayout(val file: IsoFile, val dataSectors: Int) {
+    private class FileLayout(val file: IsoFile, val dataSectors: Long) {
         var feBlock: Long = 0
         var dataBlock: Long = 0
     }
@@ -356,23 +358,39 @@ internal object UdfMetadataWriter {
         return out
     }
 
+    private fun fileAllocation(layout: FileLayout): ByteArray {
+        val limit = extentLimit.get() ?: MAX_EXTENT
+        val out = java.io.ByteArrayOutputStream()
+        var left = layout.file.size
+        var block = layout.dataBlock
+        while (left > 0) {
+            val length = minOf(left, limit)
+            out.write(longAd(length, block, PHYSICAL_PARTITION))
+            block += (length + SECTOR - 1) / SECTOR
+            left -= length
+        }
+        return out.toByteArray()
+    }
+
     private fun writeFileData(device: SectorDevice, layout: FileLayout) {
         val source = layout.file.source ?: throw IOException("no file content available: ${layout.file.name}")
         source.open().use { input ->
             var remaining = layout.file.size
             var lba = layout.dataBlock
+            val buf = ByteArray(64 * SECTOR)
             while (remaining > 0) {
-                val n = minOf(SECTOR.toLong(), remaining).toInt()
-                val buf = ByteArray(SECTOR)
+                val n = minOf(buf.size.toLong(), remaining).toInt()
                 var read = 0
                 while (read < n) {
                     val r = input.read(buf, read, n - read)
                     if (r < 0) throw IOException("file ended unexpectedly: ${layout.file.name}")
                     read += r
                 }
-                device.write(PARTITION_START + lba, buf, 0, 1)
+                val blocks = (n + SECTOR - 1) / SECTOR
+                if (blocks * SECTOR > n) buf.fill(0, n, blocks * SECTOR)
+                device.write(PARTITION_START + lba, buf, 0, blocks)
                 remaining -= n
-                lba++
+                lba += blocks
             }
         }
     }

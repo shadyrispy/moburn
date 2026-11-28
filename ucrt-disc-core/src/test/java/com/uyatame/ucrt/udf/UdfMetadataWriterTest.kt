@@ -68,6 +68,29 @@ class UdfMetadataWriterTest {
     }
 
     @Test
+    fun multiExtentFileInMetadataPartitionIsReadable() {
+        val out = File("build/tmp/meta-udf250-multiextent.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val ts = UdfTimestamp(2026, 11, 28, 12, 0, 0)
+        val content = ByteArray(3 * 1024 * 1024) { (it % 251).toByte() }
+        val root = IsoDir("", 0)
+        root.add(IsoFile("large.bin", 0, content.size.toLong(), BytesIsoSource(content)))
+        newDevice(out, capacity = 8192).use { dev ->
+            UdfMetadataWriter.writeTree(
+                dev, "MOBURN250", ts, root,
+                UdfRevision.UDF_2_50,
+                maxExtentBytes = 1024 * 1024,
+            )
+            val tree = UdfReader.read(dev, 8191, 8192)
+            val file = tree.children.single { it.name == "large.bin" } as IsoFile
+            val buf = ByteArrayOutputStream()
+            DataReader(dev).copy(file, buf)
+            assertArrayEquals(content, buf.toByteArray())
+        }
+    }
+
+    @Test
     fun nestedDirectoriesAndEmptyNodesAreReadable() {
         val out = File("build/tmp/meta-udf250-tree.iso")
         out.parentFile?.mkdirs()

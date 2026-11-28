@@ -44,6 +44,7 @@ internal object UdfImageBuilder {
 
     private const val MAX_EXTENT = 0x3FFF_FFFFL
     private val revision = ThreadLocal<UdfRevision>()
+    private val extentLimit = ThreadLocal<Long>()
 
     private fun r(): UdfRevision = revision.get() ?: UdfRevision.UDF_1_02
 
@@ -77,8 +78,10 @@ internal object UdfImageBuilder {
         root: IsoDir,
         rev: UdfRevision = UdfRevision.UDF_1_02,
         bridgeLayout: Boolean = false,
+        maxExtentBytes: Long = MAX_EXTENT,
     ) {
         revision.set(rev)
+        extentLimit.set(maxExtentBytes.coerceIn(1L, MAX_EXTENT))
         vdsLocation.set(if (bridgeLayout) 22L else 19L)
         vrsLocation.set(if (bridgeLayout) 19L else 16L)
         require(root.name.isEmpty()) { "UDF root name must be empty" }
@@ -128,8 +131,7 @@ internal object UdfImageBuilder {
         val fileLayouts = LinkedHashMap<IsoFile, FileLayout>()
         for (f in files) {
             if (f.source == null) throw IOException("no content to write to UDF: ${f.name}")
-            if (f.size > MAX_EXTENT) throw IOException("exceeds single extent limit: ${f.name} (${f.size} bytes)")
-            val dataSectors = ((f.size + SECTOR - 1) / SECTOR).toInt()
+            val dataSectors = (f.size + SECTOR - 1) / SECTOR
             val l = FileLayout(f, dataSectors)
             l.feBlock = next
             if (dataSectors > 0) l.dataBlock = next + 1
@@ -189,10 +191,10 @@ internal object UdfImageBuilder {
         }
 
         for (l in fileLayouts.values) {
-            val allocation = if (l.dataSectors == 0) {
+            val allocation = if (l.dataSectors == 0L) {
                 ByteArray(0)
             } else {
-                longAd(l.file.size, l.dataBlock, 0)
+                fileAllocation(l)
             }
             val fe = fileEntry(
                 location = l.feBlock,
@@ -220,7 +222,7 @@ internal object UdfImageBuilder {
         var dataBlock: Long = 0
     }
 
-    private class FileLayout(val file: IsoFile, val dataSectors: Int) {
+    private class FileLayout(val file: IsoFile, val dataSectors: Long) {
         var feBlock: Long = 0
         var dataBlock: Long = 0
     }
@@ -283,23 +285,39 @@ internal object UdfImageBuilder {
         return out
     }
 
+    private fun fileAllocation(layout: FileLayout): ByteArray {
+        val limit = extentLimit.get() ?: MAX_EXTENT
+        val out = java.io.ByteArrayOutputStream()
+        var left = layout.file.size
+        var block = layout.dataBlock
+        while (left > 0) {
+            val length = minOf(left, limit)
+            out.write(longAd(length, block, 0))
+            block += (length + SECTOR - 1) / SECTOR
+            left -= length
+        }
+        return out.toByteArray()
+    }
+
     private fun writeFileData(device: SectorDevice, layout: FileLayout) {
         val source = layout.file.source ?: throw IOException("no file content available: ${layout.file.name}")
         source.open().use { input ->
             var remaining = layout.file.size
             var lba = layout.dataBlock
+            val buf = ByteArray(64 * SECTOR)
             while (remaining > 0) {
-                val n = minOf(SECTOR.toLong(), remaining).toInt()
-                val buf = ByteArray(SECTOR)
+                val n = minOf(buf.size.toLong(), remaining).toInt()
                 var read = 0
                 while (read < n) {
                     val r = input.read(buf, read, n - read)
                     if (r < 0) throw IOException("file ended unexpectedly: ${layout.file.name}")
                     read += r
                 }
-                device.write(PARTITION_START + lba, buf, 0, 1)
+                val blocks = (n + SECTOR - 1) / SECTOR
+                if (blocks * SECTOR > n) buf.fill(0, n, blocks * SECTOR)
+                device.write(PARTITION_START + lba, buf, 0, blocks)
                 remaining -= n
-                lba++
+                lba += blocks
             }
         }
     }
