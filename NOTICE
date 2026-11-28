@@ -1,26 +1,20 @@
 移刻 / MOBURN
 ============
 
-MOBURN (Chinese: 移刻) is a data-disc app for Android, derived from
-UCRT (Uyatame CD Ripping Tool).
-Upstream: https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
-License: GNU General Public License v3.0 (see LICENSE).
+MOBURN（中文名：移刻）是 Android 数据光盘应用，衍生自 UCRT（Uyatame CD Ripping Tool）。
+上游：https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
+许可证：GNU General Public License v3.0（见 LICENSE）。
 
-The data-disc engine in ucrt-disc-core (package com.uyatame.ucrt, sources under
-ucrt-disc-core/src/main/java) comes from the UCRT core. The app itself is
-com.uyatame.moburn. The application ID is com.esc.moburn; the old UCRT data app ID is not used.
+ucrt-disc-core 中的数据盘引擎（包 com.uyatame.ucrt，源码位于
+ucrt-disc-core/src/main/java）来自 UCRT core。应用包名为 com.uyatame.moburn，
+应用 ID 为 com.esc.moburn；不再使用旧 UCRT 数据版的应用 ID。
 
-Third-party notices, including Apache License 2.0 dependencies and the
-palantir/isofilereader UDF test images, are in THIRD_PARTY_NOTICES.md.
-Test images are not included in the APK. The HFS test images were generated
-for this project.
+第三方声明（包括 Apache-2.0 依赖和 palantir/isofilereader 的 UDF 测试镜像）
+见 THIRD_PARTY_NOTICES.md。测试镜像不进入 APK；HFS 测试镜像是为本项目生成的。
 
-The 移刻 / MOBURN name and logo are original works. The UCRT name, Ensō logo
-and music-app resources are not part of this app.
+移刻 / MOBURN 的名称和标识为原创作品；UCRT 名称、Ensō 标识和音乐应用资源
+不属于本应用。
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version. It is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU General Public License for more details.
+本程序是自由软件：你可以依据自由软件基金会发布的 GNU General Public License
+（第 3 版，或你选择的任何更高版本）重新发布和/或修改它。分发本程序是希望它有用，
+但不提供任何担保；甚至不提供适销性或特定用途适用性的默示担保。详见 LICENSE。

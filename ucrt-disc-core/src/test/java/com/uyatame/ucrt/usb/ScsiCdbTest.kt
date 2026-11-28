@@ -10,7 +10,7 @@ class ScsiCdbTest {
 
     @Test
     fun write10() {
-        // 10 バイト: opcode, flags, LBA(4), reserved, transfer length(2), control
+        // 10 字节: opcode, flags, LBA(4), reserved, transfer length(2), control
         assertArrayEquals(hex("2A 00 12 34 56 78 00 01 02 00"), ScsiCdb.write10(0x12345678L, 0x0102))
     }
 

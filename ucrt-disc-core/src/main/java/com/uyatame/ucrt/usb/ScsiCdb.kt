@@ -1,8 +1,8 @@
 package com.uyatame.ucrt.usb
 
 /**
- * 書き込み系で使う SCSI/MMC の CDB を作る。バイト位置の間違いは実機でしか分からないので、
- * ここに切り出して単体テストで固定する。
+ * 构造写入流程使用的 SCSI/MMC CDB。字节位置的错误只有实机才能发现，
+ * 因此把构造逻辑集中到这里，用单元测试固定下来。
  */
 object ScsiCdb {
     private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
@@ -22,24 +22,24 @@ object ScsiCdb {
         ((count shr 8) and 0xFF).toInt(), (count and 0xFF).toInt(), 0, 0,
     )
 
-    /** READ TRACK INFORMATION。track = 0xFF は不可視トラック(次に書ける位置) */
+    /** READ TRACK INFORMATION。track = 0xFF 表示不可见轨道（下一个可写位置） */
     fun readTrackInfo(track: Int): ByteArray =
         cdb(0x52, 0x01, 0, 0, 0, track, 0, 0, 36, 0)
 
-    /** RESERVE TRACK。size は 2048 バイトのブロック数 */
+    /** RESERVE TRACK。size 是 2048 字节的块数 */
     fun reserveTrack(size: Long): ByteArray = cdb(
         0x53, 0, 0, 0, 0,
         ((size shr 24) and 0xFF).toInt(), ((size shr 16) and 0xFF).toInt(),
         ((size shr 8) and 0xFF).toInt(), (size and 0xFF).toInt(), 0,
     )
 
-    /** READ TOC/PMA/ATIP。format 0 = TOC、1 = マルチセッション情報 */
+    /** READ TOC/PMA/ATIP。format 0 = TOC，1 = 多会话信息 */
     fun readToc(format: Int, startTrack: Int, allocation: Int, msf: Boolean = false): ByteArray = cdb(
         0x43, if (msf) 0x02 else 0, format, 0, 0, 0, startTrack,
         (allocation shr 8) and 0xFF, allocation and 0xFF, 0,
     )
 
-    /** READ DISC STRUCTURE。format 0 = 物理フォーマット情報 */
+    /** READ DISC STRUCTURE。format 0 = 物理格式信息 */
     fun readDiscStructure(format: Int, mediaType: Int, layer: Int, length: Int): ByteArray = cdb(
         0xAD, mediaType, layer, 0, 0, 0, format,
         (length shr 8) and 0xFF, length and 0xFF, 0,
@@ -48,7 +48,7 @@ object ScsiCdb {
     fun preventMediumRemoval(prevent: Boolean): ByteArray =
         cdb(0x1E, 0, 0, 0, if (prevent) 1 else 0, 0)
 
-    /** CLOSE TRACK/SESSION。func 1 = track、2 = session。immed=false なら完了まで待つ */
+    /** CLOSE TRACK/SESSION。func 1 = track，2 = session。immed=false 时等待完成 */
     fun closeTrackSession(func: Int, track: Int = 0, immed: Boolean = true): ByteArray = cdb(
         0x5B, if (immed) 0x01 else 0x00, func and 0x07, 0, (track shr 8) and 0xFF, track and 0xFF, 0, 0, 0, 0,
     )
@@ -58,7 +58,7 @@ object ScsiCdb {
         return cdb(0xBB, 0, (s shr 8) and 0xFF, s and 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0)
     }
 }
-/** DVD+RW Basic Format (Format Type 26h) の FORMAT UNIT パラメータリスト */
+/** DVD+RW Basic Format（Format Type 26h）的 FORMAT UNIT 参数列表 */
 fun dvdPlusRwFormatList(quick: Boolean): ByteArray {
     val data = ByteArray(16)
     // Format List Header: Format Descriptor Length = 8 (big-endian, bytes 4-7)

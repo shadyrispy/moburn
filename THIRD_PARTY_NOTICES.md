@@ -1,15 +1,15 @@
 移刻 / MOBURN — 第三方组件与许可证
-Third-party notices
+第三方组件清单
 
-本应用包含以下开源组件 / This app includes:
-- AndroidX Core, Activity Compose, Lifecycle ViewModel Compose, Compose UI / Material3 / Material Icons, DocumentFile — Apache License 2.0
-- Kotlin Standard Library, kotlinx.coroutines — Apache License 2.0
-- JUnit 4 — Eclipse Public License 1.0 (test only; not shipped in the APK)
-- UCRT data-disc engine (ucrt-disc-core, package com.uyatame.ucrt) — GNU GPL-3.0; derived from UCRT (Uyatame CD Ripping Tool). Source: https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
-- Test images under udf/ are from palantir/isofilereader (Apache License 2.0, Copyright 2023 Palantir); test-only, not shipped in the APK. Test images under hfs/ were generated for this project. See NOTICE in the repository.
-- The 移刻 / MOBURN name and logo are original.
+本应用包含以下开源组件：
+- AndroidX Core、Activity Compose、Lifecycle ViewModel Compose、Compose UI / Material3 / Material Icons、DocumentFile — Apache License 2.0
+- Kotlin 标准库、kotlinx.coroutines — Apache License 2.0
+- JUnit 4 — Eclipse Public License 1.0（仅测试，不进入 APK）
+- UCRT 数据盘引擎（ucrt-disc-core，包 com.uyatame.ucrt）— GNU GPL-3.0；衍生自 UCRT（Uyatame CD Ripping Tool）。源码：https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
+- `udf/` 下的测试镜像来自 palantir/isofilereader（Apache License 2.0，Copyright 2023 Palantir）；仅测试，不进入 APK。`hfs/` 下的测试镜像为本项目生成。详见仓库中的 NOTICE。
+- 移刻 / MOBURN 的名称和标识为原创。
 
-Apache License 2.0 (full text):
+Apache License 2.0 全文（法律文本保留英文）：
 
                                  Apache License
                            Version 2.0, January 2004

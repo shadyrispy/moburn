@@ -7,18 +7,18 @@ import com.uyatame.ucrt.iso.IsoFile
 import java.io.IOException
 
 /**
- * HFS+ / HFSX の読み取り。macOS が作った HFS+ のみのデータディスクを
- * ISO9660 と同じ [IsoDir]/[IsoFile] の形で返す。読み取り専用。
+ * HFS+ / HFSX 的读取。把 macOS 创建的纯 HFS+ 数据盘
+ * 以与 ISO9660 相同的 [IsoDir]/[IsoFile] 形式返回。只读。
  *
- * 対応:
+ * 支持:
  * - HFS+ (H+) / HFSX (HX)
- * - Apple Partition Map (APM) の Apple_HFS パーティション
- * - カタログ B-tree のフォルダ/ファイル
- * - データフォークの先頭 8 extent
+ * - Apple Partition Map (APM) 的 Apple_HFS 分区
+ * - Catalog B-tree 的文件夹/文件
+ * - 数据 fork 的前 8 个 extent
  *
- * 未対応:
- * - Extents Overflow B-tree (8 extent を超える断片化)
- * - リソースフォーク、圧縮ファイル、ハードリンク、symlink 解決
+ * 不支持:
+ * - Extents Overflow B-tree（超过 8 个 extent 的分片）
+ * - 资源 fork、压缩文件、硬链接、symlink 解析
  */
 object HfsReader {
     private const val SECTOR = 2048
@@ -27,7 +27,7 @@ object HfsReader {
 
     private class Bytes(private val device: SectorReader, private val capacity: Long) {
         fun read(offset: Long, length: Int): ByteArray {
-            if (offset < 0 || length < 0) throw IOException("HFS+: 読み取り位置が不正です")
+            if (offset < 0 || length < 0) throw IOException("HFS+: invalid read position")
             val out = ByteArray(length)
             var done = 0
             var pos = offset
@@ -36,7 +36,7 @@ object HfsReader {
                 val inBlock = (pos % SECTOR).toInt()
                 val need = length - done
                 val blocks = minOf(64L, ((inBlock + need + SECTOR - 1) / SECTOR).toLong()).toInt()
-                if (lba >= capacity) throw IOException("HFS+: 盤の範囲外です")
+                if (lba >= capacity) throw IOException("HFS+: read beyond disc range")
                 val data = device.read(lba, blocks)
                 val n = minOf(need, blocks * SECTOR - inBlock)
                 data.copyInto(out, done, inBlock, inBlock + n)
@@ -60,7 +60,7 @@ object HfsReader {
     ) {
         fun read(offset: Long, length: Int): ByteArray {
             if (offset < 0 || offset + length > fork.logicalSize) {
-                throw IOException("HFS+: フォークの範囲外です")
+                throw IOException("HFS+: read beyond fork range")
             }
             val out = ByteArray(length)
             var done = 0
@@ -78,7 +78,7 @@ object HfsReader {
                 done += n
                 pos += n
             }
-            if (done < length) throw IOException("HFS+: フォークのデータが不足しています")
+            if (done < length) throw IOException("HFS+: fork data is insufficient")
             return out
         }
     }
@@ -110,20 +110,20 @@ object HfsReader {
     fun read(device: SectorReader, capacitySectors: Long): IsoDir {
         val bytes = Bytes(device, capacitySectors)
         val start = findVolumeStart(bytes, capacitySectors)
-            ?: throw IOException("HFS+: ボリュームヘッダーが見つかりません")
+            ?: throw IOException("HFS+: volume header not found")
         val vh = bytes.read(start + 1024, 512)
         val sig = u16(vh, 0)
-        if (sig != 0x482B && sig != 0x4858) throw IOException("HFS+: 署名が不正です")
+        if (sig != 0x482B && sig != 0x4858) throw IOException("HFS+: invalid signature")
         val blockSize = u32(vh, 40).toInt()
         if (blockSize !in 512..65536 || blockSize and (blockSize - 1) != 0) {
-            throw IOException("HFS+: ブロックサイズ $blockSize には未対応です")
+            throw IOException("HFS+: unsupported block size $blockSize")
         }
         val catalog = fork(vh, 272)
         val catalogReader = ForkReader(bytes, start, blockSize, catalog)
 
         val headerNode = catalogReader.read(0, 512)
         val nodeSize = u16(headerNode, 32)
-        if (nodeSize !in 512..65536) throw IOException("HFS+: B-tree のノードサイズが不正です")
+        if (nodeSize !in 512..65536) throw IOException("HFS+: invalid B-tree node size")
         val firstLeaf = u32(headerNode, 24)
         if (firstLeaf == 0L) {
             val root = IsoDir("")
@@ -181,14 +181,14 @@ object HfsReader {
         root.isNew = false
         val dirs = HashMap<Int, IsoDir>()
         dirs[2] = root
-        // まずフォルダを作る
+        // 先创建文件夹
         for (e in entries.filter { it.recordType == 1 && it.id != 2 }) {
             if (e.name.isEmpty()) continue
             val d = IsoDir(e.name)
             d.isNew = false
             dirs.putIfAbsent(e.id, d)
         }
-        // 次に親へつなぐ
+        // 再挂接到父目录
         for (e in entries) {
             if (e.name.isEmpty()) continue
             val parent = dirs[e.parentId] ?: continue
@@ -199,8 +199,8 @@ object HfsReader {
             } else if (e.recordType == 2) {
                 val f = IsoFile(e.name, 0, e.size, null)
                 f.isNew = false
-                if (e.compressed) f.readError = "HFS+ の圧縮ファイルには未対応です"
-                if (e.symlink) f.readError = "HFS+ の symlink には未対応です"
+                if (e.compressed) f.readError = "HFS+ compressed files are not supported"
+                if (e.symlink) f.readError = "HFS+ symlinks are not supported"
                 val ex = ArrayList<FileExtent>()
                 var remaining = e.size
                 for ((sb, bc) in e.extents) {
@@ -215,7 +215,7 @@ object HfsReader {
                 f.extents = ex
                 f.extent = ex.firstOrNull()?.lba ?: 0
                 if (remaining > 0) {
-                    f.readError = "HFS+ の断片化ファイルには未対応です"
+                    f.readError = "HFS+ fragmented files are not supported"
                 }
                 parent.add(f)
             }
@@ -224,7 +224,7 @@ object HfsReader {
     }
 
     private fun findVolumeStart(bytes: Bytes, capacity: Long): Long? {
-        // パーティションなしの HFS+ ボリューム
+        // 无分区表的 HFS+ 卷
         if (isHfsHeader(bytes, 1024)) return 0L
         // Apple Partition Map
         val block0 = runCatching { bytes.read(0, 512) }.getOrNull()
@@ -299,14 +299,14 @@ object HfsReader {
     }
 
     private fun u16(d: ByteArray, off: Int): Int {
-        if (off + 2 > d.size) throw IOException("HFS+: 読み取り位置が範囲外です")
+        if (off + 2 > d.size) throw IOException("HFS+: read position out of range")
         return ((d[off].toInt() and 0xFF) shl 8) or (d[off + 1].toInt() and 0xFF)
     }
 
     private fun s16(d: ByteArray, off: Int): Int = u16(d, off).let { if (it >= 0x8000) it - 0x10000 else it }
 
     private fun u32(d: ByteArray, off: Int): Long {
-        if (off + 4 > d.size) throw IOException("HFS+: 読み取り位置が範囲外です")
+        if (off + 4 > d.size) throw IOException("HFS+: read position out of range")
         return ((d[off].toLong() and 0xFF) shl 24) or
             ((d[off + 1].toLong() and 0xFF) shl 16) or
             ((d[off + 2].toLong() and 0xFF) shl 8) or

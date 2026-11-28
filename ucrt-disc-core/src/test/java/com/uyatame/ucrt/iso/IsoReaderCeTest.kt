@@ -6,9 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * SUSP の CE(継続エリア)を正しく読めるか。
- * CE のブロック番号・位置・長さは 8 バイトの both-endian(先に小端、次に大端)で、
- * 4 バイトと誤解すると他のツールが付けた Rock Ridge 名を読めない。
+ * 验证能否正确读取 SUSP 的 CE（续接区）。
+ * CE 的块号、位置、长度是 8 字节的 both-endian（先小端、后大端），
+ * 若误当成 4 字节，就读不出其他工具附加的 Rock Ridge 名称。
  */
 class IsoReaderCeTest {
     private val block = 2048
@@ -51,7 +51,7 @@ class IsoReaderCeTest {
         d[off + 3] = v.toByte()
     }
 
-    /** ディレクトリレコード。sua は System Use Area(偶数長にそろえる) */
+    /** 目录记录。sua 是 System Use Area（补齐到偶数长度） */
     private fun record(name: ByteArray, extent: Long, size: Long, dir: Boolean, sua: ByteArray = ByteArray(0)): ByteArray {
         val base = 33 + name.size + (if (name.size % 2 == 0) 1 else 0)
         val pad = sua.size % 2
@@ -59,7 +59,7 @@ class IsoReaderCeTest {
         out[0] = out.size.toByte()
         both32(out, 2, extent)
         both32(out, 10, size)
-        for (i in 18..24) out[i] = 0 // 日時は未設定(0)でよい
+        for (i in 18..24) out[i] = 0 // 日期时间保持未设置(0)即可
         out[25] = (if (dir) 0x02 else 0x00).toByte()
         both16(out, 28, 1)
         out[32] = name.size.toByte()
@@ -68,7 +68,7 @@ class IsoReaderCeTest {
         return out
     }
 
-    /** SUSP エントリ(sig + 長さ + バージョン + 本体) */
+    /** SUSP 条目（sig + 长度 + 版本 + 本体） */
     private fun susp(sig: String, body: ByteArray): ByteArray {
         val out = ByteArray(4 + body.size)
         out[0] = sig[0].code.toByte()
@@ -83,7 +83,7 @@ class IsoReaderCeTest {
     fun readsNameFromContinuationArea() {
         val data = ByteArray(sectors * block)
 
-        // PVD(セクター 16)
+        // PVD(扇区 16)
         val pvd = ByteArray(block)
         pvd[0] = 1
         "CD001".toByteArray(StandardCharsets.US_ASCII).copyInto(pvd, 1)
@@ -96,11 +96,11 @@ class IsoReaderCeTest {
         pvd[881] = 1
         pvd.copyInto(data, 16 * block)
 
-        // ルートディレクトリ(セクター 20)。"." に SP を置き、ファイルは CE で名前を延長する
+        // 根目录(扇区 20)。"." 放置 SP，文件用 CE 延长名称
         val cont = susp("NM", byteArrayOf(0) + "external-name.txt".toByteArray(StandardCharsets.UTF_8))
         val ce = susp("CE", ByteArray(24).also {
-            both32(it, 0, 30) // 継続エリアのブロック
-            both32(it, 8, 0) // ブロック内の位置
+            both32(it, 0, 30) // 续接区的块
+            both32(it, 8, 0) // 块内位置
             both32(it, 16, cont.size.toLong())
         })
         val root = ByteArray(block)

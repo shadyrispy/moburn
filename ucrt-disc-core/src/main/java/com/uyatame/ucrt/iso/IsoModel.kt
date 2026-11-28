@@ -5,11 +5,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 
-/** ISO に入れるファイルの内容。書き込み時に順次読む(全内容をメモリに持たない) */
+/** 放入 ISO 的文件内容。写入时按顺序读取（不把全部内容放进内存） */
 interface IsoSource {
     fun open(): InputStream
 
-    /** 同じファイルを二重に追加しないための識別子。分からなければ null */
+    /** 用于避免同一文件被重复添加的标识符。未知时为 null */
     val identity: String? get() = null
 }
 
@@ -23,33 +23,33 @@ class BytesIsoSource(private val bytes: ByteArray) : IsoSource {
 }
 
 /**
- * ISO9660 のディレクトリ/ファイル。名前は元の(UTF-8 の)名前を持ち、
- * 書き込み時に ISO 用の 8.3 名・Joliet 名・Rock Ridge 名を作る。
+ * ISO9660 的目录/文件。名称持有原始的（UTF-8）名字，
+ * 写入时生成 ISO 用的 8.3 名、Joliet 名、Rock Ridge 名。
  *
- * 既存セッションから読んだファイルは [extent] が既に決まっていて [source] が null。
- * 新しく追加するファイルは [source] を持ち、レイアウト時に extent を割り当てる。
+ * 从既有会话读出的文件 [extent] 已确定且 [source] 为 null。
+ * 新添加的文件持有 [source]，在布局时分配 extent。
  */
 sealed class IsoNode(
     open val name: String,
     /** Unix epoch 秒 */
     open val modified: Long,
 ) {
-    /** 絶対 LBA。既存ファイルは読み込み時に設定される */
+    /** 绝对 LBA。既有文件在读取时设置 */
     var extent: Long = 0
 
-    /** 新しいセッションでデータを書く必要があるか */
+    /** 是否需要在新的会话中写入数据 */
     var isNew: Boolean = true
 }
 
-/** ファイルの実データが置かれている範囲。UDF の断片化した extent も表せる */
+/** 文件实际数据所在的范围。也能表示 UDF 分片的 extent */
 data class FileExtent(
-    /** 絶対 LBA。zeroFill のときは使わない */
+    /** 绝对 LBA。zeroFill 时不使用 */
     val lba: Long,
-    /** この範囲のバイト数 */
+    /** 该范围的字节数 */
     val length: Long,
-    /** 記録されていない範囲(0 で埋める) */
+    /** 未记录的范围（以 0 填充） */
     val zeroFill: Boolean = false,
-    /** lba の先頭から読み飛ばすバイト数(HFS+ の 512 バイト境界など) */
+    /** 从 lba 开头跳过的字节数（如 HFS+ 的 512 字节边界） */
     val offset: Int = 0,
 )
 
@@ -57,26 +57,26 @@ class IsoFile(
     override val name: String,
     override val modified: Long,
     val size: Long,
-    /** 既存セッションのファイルは null */
+    /** 既有会话的文件为 null */
     val source: IsoSource?,
 ) : IsoNode(name, modified) {
     init {
         require(size >= 0) { "negative file size: $size" }
     }
 
-    /** 既存セッションのファイルか */
+    /** 是否为既有会话的文件 */
     val isExisting: Boolean get() = source == null
 
     /**
-     * UDF など、1 つの連続 extent で表せないファイルの実データ位置。
-     * null なら従来どおり [extent] から連続して読む。
+     * UDF 等无法用单个连续 extent 表示的文件的实际数据位置。
+     * 为 null 时照旧从 [extent] 连续读取。
      */
     var extents: List<FileExtent>? = null
 
-    /** UDF の埋め込みデータ(小さなファイル) */
+    /** UDF 的嵌入式数据（小文件） */
     var embedded: ByteArray? = null
 
-    /** 読み取り非対応の理由(HFS+ の圧縮ファイルなど)。null なら通常 */
+    /** 不支持读取的原因（如 HFS+ 的压缩文件）。为 null 时表示正常 */
     var readError: String? = null
 }
 
@@ -102,7 +102,7 @@ class IsoDir(
     fun sortedChildren(): List<IsoNode> = children.sortedBy { it.name }
 }
 
-/** ツリー全体を幅優先で走査する(パステーブルの番号付けと同じ順) */
+/** 以广度优先遍历整棵树（与路径表编号相同的顺序） */
 fun IsoDir.walkDirs(): List<IsoDir> {
     val out = ArrayList<IsoDir>()
     val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<IsoDir, Boolean>())
@@ -123,7 +123,7 @@ fun IsoDir.walkFiles(): List<IsoFile> = walkDirs().flatMap { d ->
     d.children.filterIsInstance<IsoFile>()
 }
 
-/** テスト用: ルートから名前で辿る */
+/** 测试用：从根按名称逐级查找 */
 fun IsoDir.resolve(path: String): IsoNode? {
     if (path.isEmpty() || path == "/") return this
     var cur: IsoNode = this

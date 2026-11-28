@@ -38,7 +38,7 @@ class HfsReaderTest {
             assertEquals("HFS+", HfsReader.detect(reader, sectors))
             val tree = HfsReader.read(reader, sectors)
             val file = tree.children.firstOrNull { it.name == "apm.txt" } as? IsoFile
-                ?: error("apm.txt がありません: ${tree.children.map { it.name }}")
+                ?: error("apm.txt 不存在: ${tree.children.map { it.name }}")
             val out = ByteArrayOutputStream()
             DataReader(reader).copy(file, out)
             assertEquals("apm hello\n", out.toString(Charsets.UTF_8.name()))
@@ -54,7 +54,7 @@ class HfsReaderTest {
             assertEquals("HFS+", HfsReader.detect(reader, sectors))
             val tree = HfsReader.read(reader, sectors)
             val file = tree.children.firstOrNull { it.name == "gpt.txt" } as? IsoFile
-                ?: error("gpt.txt がありません: ${tree.children.map { it.name }}")
+                ?: error("gpt.txt 不存在: ${tree.children.map { it.name }}")
             val out = ByteArrayOutputStream()
             DataReader(reader).copy(file, out)
             assertEquals("gpt hello\n", out.toString(Charsets.UTF_8.name()))
@@ -70,14 +70,14 @@ class HfsReaderTest {
             assertEquals("HFS+", HfsReader.detect(reader, sectors))
             val tree = HfsReader.read(reader, sectors)
             val hello = tree.children.firstOrNull { it.name == "hello.txt" } as? IsoFile
-                ?: error("hello.txt がありません: ${tree.children.map { it.name }}")
+                ?: error("hello.txt 不存在: ${tree.children.map { it.name }}")
             assertEquals(10L, hello.size)
             val out = ByteArrayOutputStream()
             DataReader(reader).copy(hello, out)
             assertEquals("hello hfs\n", out.toString(Charsets.UTF_8.name()))
 
             val docs = tree.children.firstOrNull { it.name == "docs" } as? IsoDir
-                ?: error("docs がありません")
+                ?: error("docs 不存在")
             val nested = docs.children.first { it.name == "nested.txt" } as IsoFile
             val nestedOut = ByteArrayOutputStream()
             DataReader(reader).copy(nested, nestedOut)

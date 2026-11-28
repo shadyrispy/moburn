@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * データディスク専用アプリの配色。「焼く」ための道具らしく、
- * 近黒のグラファイトに琥珀色を一点だけ効かせる。
+ * 数据光盘专用应用的配色。像一件「刻写」用的工具，
+ * 在近黑的石墨色上只点一笔琥珀色。
  */
 private val DataDarkColors = darkColorScheme(
     primary = Color(0xFFFFB35C),

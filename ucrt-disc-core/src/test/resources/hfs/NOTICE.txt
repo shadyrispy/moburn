@@ -1,3 +1,9 @@
 hfs_test.dmg was generated locally with macOS hdiutil/newfs_hfs for testing.
 It contains hello.txt and docs/nested.txt, no third-party content.
 hfs_gpt.dmg was generated locally with macOS hdiutil/newfs_hfs (GPT) for testing.
+hfs_classic.img was generated locally with hfsutils 3.2.6 hformat for testing.
+It contains test.txt and dir/second.txt, no third-party content.
+hfs_classic_fragmented.img was generated locally with hfsutils 3.2.6 for testing.
+It contains many small files and a 5 MiB fragmented big.bin, no third-party content.
+hfs_classic_rsrc.img was generated locally with hfsutils 3.2.6 from a locally built
+MacBinary file (macres.txt with a resource fork), no third-party content.

@@ -4,8 +4,8 @@ import com.uyatame.ucrt.usb.UsbScsiDrive
 import java.io.IOException
 
 /**
- * 実機の USB 光ドライブを [SectorDevice] として使う。データセクターは 2048 バイト。
- * BOT の 1 コマンドあたりのデータ量を抑えるため、書き込みは 64 ブロックずつに分ける。
+ * 将真机的 USB 光驱作为 [SectorDevice] 使用。数据扇区为 2048 字节。
+ * 为了控制 BOT 单条命令的数据量，写入按每 64 块分段进行。
  */
 class UsbSectorDevice(
     private val drive: UsbScsiDrive,
@@ -26,7 +26,7 @@ class UsbSectorDevice(
         while (done < count) {
             val n = minOf(maxBlocksPerCommand, count - done)
             val chunk = drive.read10(lba + done, n, blockSize)
-            if (chunk.size != n * blockSize) throw IOException("READ の応答が短い: ${chunk.size} != ${n * blockSize}")
+            if (chunk.size != n * blockSize) throw IOException("short READ response: ${chunk.size} != ${n * blockSize}")
             chunk.copyInto(out, done * blockSize)
             done += n
         }

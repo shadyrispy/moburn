@@ -12,54 +12,57 @@ import com.uyatame.ucrt.usb.ScsiException
 import com.uyatame.ucrt.usb.UsbScsiDrive
 import com.uyatame.ucrt.udf.UdfReader
 import com.uyatame.ucrt.hfs.HfsReader
+import com.uyatame.ucrt.hfs.HfsClassicReader
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 
-/** データディスクの状態。書き込み前の判断に使う */
+/** 数据盘的状态。用于写入前的判断 */
 class DataDiscState(
     val driveName: String,
     val profile: Int,
     val profileName: String,
-    /** 0 = 空、1 = 追記できる、2 = 閉じている */
+    /** 0 = 空、1 = 可追加写入、2 = 已关闭 */
     val status: Int,
-    /** 最後のセッションの状態(0=空、1=未完了、2=予約/損傷、3=完了) */
+    /** 最后一个会话的状态（0=空、1=未完成、2=预约/损伤、3=完成） */
     val lastSessionState: Int,
     val erasable: Boolean,
     val isDvd: Boolean,
     val capacitySectors: Long,
-    /** 既存の最後のセッションの先頭(空盤は 0) */
+    /** 既有最后一个会话的起始位置（空盘为 0） */
     val oldSessionStart: Long,
-    /** READ DISC INFORMATION の最後のリードアウト位置(分からなければ 0) */
+    /** READ DISC INFORMATION 的最后一个读出区位置（未知时为 0） */
     val lastLeadOut: Long,
-    /** 新しいセッションを書き始める位置(CD の NWA / DVD の予約トラック先頭) */
+    /** 新会话的写入起始位置（CD 的 NWA / DVD 的预约轨道开头） */
     val nextSessionStart: Long,
     val nwa: Long,
     val lastTrack: Int,
     val sessions: Int,
-    /** 最後のセッションの最初のトラック番号(分からなければ 0) */
+    /** 最后一个会话的第一个轨道号（未知时为 0） */
     val lastSessionFirstTrack: Int,
     val freeBlocks: Long,
-    /** このメディアにデータ書き込みできるか */
+    /** 该介质是否支持数据写入 */
     val supported: Boolean,
-    /** 既存のセッションを読めるか */
+    /** 能否读取既有会话 */
     val readable: Boolean,
-    /** 追記位置から見た使用済みセクターの目安 */
+    /** 从追加写入位置看，已使用扇区数的估计值 */
     val usedSectors: Long,
     /**
-     * 上書き可能な盤(DVD-RW restricted overwrite / DVD+RW)。
-     * セッションを増やさず、ISO をその場で育てる(旧ファイルの実データは残す)。
+     * 可覆写的盘（DVD-RW restricted overwrite / DVD+RW）。
+     * 不增加会话，在原地把 ISO 逐步扩展（保留旧文件的实际数据）。
      */
     val overwrite: Boolean,
-    /** 消去(初期化)できる盤か */
+    /** 是否为可擦除（初始化）的盘 */
     val canErase: Boolean,
-    /** 書き込み済みの最後のブロック(VAT を探す手がかり) */
+    /** 已写入的最后一个块（寻找 VAT 的线索） */
     val lastRecorded: Long = 0,
-    /** ISO9660 が無く、UDF だけの盤(読み取り専用) */
+    /** 没有 ISO9660、只有 UDF 的盘（只读） */
     val udfOnly: Boolean = false,
-    /** HFS+ / HFSX だけの盤(読み取り専用) */
+    /** 只有 HFS+ / HFSX 的盘（只读） */
     val hfsOnly: Boolean = false,
-    /** 検出したファイルシステムの表示名 */
+    /** 检测到的文件系统显示名 */
     val filesystem: String = "",
-    /** 空の予約トラックが残っているだけで、そのまま追記を続けられる */
+    /** 只是残留了一个空的预约轨道，可以照常继续追加写入 */
     val resumable: Boolean = false,
 ) {
     val blank: Boolean get() = status == 0
@@ -76,80 +79,142 @@ class DataDiscState(
     }
 }
 
+enum class DataFilesystem {
+    ISO9660,
+    UDF_BRIDGE,
+    UDF_1_02,
+    UDF_2_01,
+    UDF_2_50,
+    UDF_VAT,
+}
+
 class DataBurnOptions(
-    /** 書き込み後に盤を閉じる(以後追記できない)。false なら追記できる状態を残す */
+    /** 写入后关闭盘面（之后无法追加写入）。为 false 时保持可追加写入的状态 */
     val finalize: Boolean = false,
     val testWrite: Boolean = false,
     val verify: Boolean = true,
-    /** 書き込み速度(倍速)。0 なら安全寄りの既定値(CD 8x / DVD 4x) */
+    /** 写入速度（倍速）。为 0 时使用偏安全的默认值（CD 8x / DVD 4x） */
     val speedX: Int = 0,
     val volumeId: String = "UCRT_DATA",
-    /** テスト用の上書き。-1 ならドライブから決める */
+    /** 测试用的覆写指定。-1 时由驱动器决定 */
     val sessionStartOverride: Long = -1,
+    /** 文件系统。ISO9660 以外的类型会生成 UDF 镜像并进行 raw 写入 */
+    val filesystem: DataFilesystem = DataFilesystem.ISO9660,
 )
 
 class DataBurnResult(
     val state: DataDiscState,
     val layout: IsoLayout,
     val sessionStart: Long,
-    /** 名前の切り詰めなど、書き込みは成功したが利用者に伝えるべき注意 */
+    /** 文件名被截断等：写入成功但应告知用户的注意事项 */
     val warnings: List<String> = emptyList(),
 )
 
+/** 调试用 raw 镜像写入的结果 */
+class RawImageBurnResult(
+    val state: DataDiscState,
+    val sessionStart: Long,
+    val sectors: Int,
+    val udfVersion: String?,
+    val topLevel: List<String>,
+    val verifyError: String? = null,
+)
+
 /**
- * データディスクの書き込み。
+ * 数据盘的写入。
  *
- * - 空盤: 単一セッション
- * - 追記: 既存セッションを IsoReader で読み、新規ファイルだけを新しいセッションに書く
- * - CD-R は TAO + 2048 バイト、DVD-R は RESERVE TRACK + 2048 バイト
- * - 書き込み後はセッションを閉じる(finalize=false なら追記可能なまま)
+ * - 空盘：单会话
+ * - 追加写入：用 IsoReader 读取既有会话，只把新文件写入新会话
+ * - CD-R 用 TAO + 2048 字节，DVD-R 用 RESERVE TRACK + 2048 字节
+ * - 写入后关闭会话（finalize=false 时保持可追加写入）
  */
 class DataBurner(
     private val drive: UsbScsiDrive,
     private val log: (String) -> Unit = {},
 ) {
     companion object {
-        // MMC の現在のプロファイル(0x0009 = CD-R、0x000A = CD-RW など)
+        // MMC 的当前 profile（0x0009 = CD-R、0x000A = CD-RW 等）
         const val CD_R = 0x0009
         const val CD_RW = 0x000A
         const val DVD_R = 0x0011
+        /** DVD-R sequential recording。写入步骤与 DVD-R 相同，但 profile 不同 */
+        const val DVD_R_SEQ = 0x000B
         const val DVD_RW_SEQ = 0x0014
         const val DVD_RW_RESTRICTED = 0x0013
+        const val DVD_RAM = 0x0012
+        const val DVD_PLUS_R = 0x001B
+        const val DVD_PLUS_R_DL = 0x001C
+        const val DVD_PLUS_R_DL_2 = 0x002B
+        const val BD_R = 0x0041
+        const val BD_R_2 = 0x0042
+        const val BD_RE = 0x0043
 
-        private const val CD_CAPACITY = 360_000L // 80 分
-        private const val DVD_CAPACITY = 2_298_496L // 4.7GB 片面 1 層
+        private const val CD_CAPACITY = 360_000L // 80 分钟
+        private const val DVD_CAPACITY = 2_298_496L // 4.7GB 单面单层
+        private const val DVD_DL_CAPACITY = 4_173_824L // 8.5GB 双层
+        private const val DVD_RAM_CAPACITY = 2_295_104L
+        private const val BD_CAPACITY = 12_219_392L // 25GB 单面单层
+        private const val BD_DL_CAPACITY = 24_438_784L
 
         private fun isDvdProfile(p: Int) =
-            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, 0x001A, 0x001B, 0x001C, 0x002B)
+            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, 0x001A, 0x001B, 0x001C, 0x002B) ||
+                isBdProfile(p)
+
+        private fun isBdProfile(p: Int) = p == BD_R || p == BD_R_2 || p == BD_RE
 
         /**
-         * 書き込み対応のプロファイル。ドライブによっては書き込み可能な CD-R/DVD-R を
-         * CD-ROM/DVD-ROM と報告することがあるので、閉じていない盤ならそれも許す。
-         * 上書き可能な RW は、閉じた状態(status=2)でもその場で育てられる。
+         * 支持写入的 profile。某些驱动器会把可写入的 CD-R/DVD-R
+         * 报告成 CD-ROM/DVD-ROM，因此盘未关闭时也放行。
+         * 可覆写的 RW 盘即使处于关闭状态（status=2）也能在原地扩展。
          */
-        private fun isSupportedProfile(p: Int, status: Int): Boolean = when (p) {
-            CD_R, DVD_R, DVD_RW_SEQ, DVD_RW_RESTRICTED, 0x001A -> status in 0..2
+        internal fun isSupportedProfile(p: Int, status: Int): Boolean = when (p) {
+            CD_R, DVD_R, DVD_R_SEQ, DVD_RW_SEQ, DVD_RW_RESTRICTED, 0x001A,
+            DVD_RAM, DVD_PLUS_R, DVD_PLUS_R_DL, DVD_PLUS_R_DL_2,
+            BD_R, BD_R_2, BD_RE,
+            -> status in 0..2
             CD_RW -> status in 0..2
             0x0008, 0x0010 -> status in 0..1
             else -> false
         }
 
-        /** 上書き可能な盤(セッションを増やさず ISO を育てる) */
-        private fun isOverwriteProfile(p: Int) = p == DVD_RW_RESTRICTED || p == 0x001A
+        /** 可覆写的盘（不增加会话，原地扩展 ISO） */
+        private fun isOverwriteProfile(p: Int) =
+            p == DVD_RW_RESTRICTED || p == 0x001A || p == DVD_RAM || p == BD_RE
 
-        /** 消去(初期化)できる盤 */
+        /** 可擦除（初始化）的盘 */
         private fun isErasableProfile(p: Int) =
-            p == CD_RW || p == DVD_RW_SEQ || p == DVD_RW_RESTRICTED || p == 0x001A
+            p == CD_RW || p == DVD_RW_SEQ || p == DVD_RW_RESTRICTED || p == 0x001A ||
+                p == DVD_RAM || p == BD_RE
 
-        /** 空盤で READ CAPACITY が 1 を返すドライブでも、盤種別ごとの常識的な容量にする */
-        fun chooseCapacity(isDvd: Boolean, lastLeadOut: Long, readCapacity: Long): Long = if (isDvd) {
-            when {
+        /** 即使驱动器对空盘的 READ CAPACITY 返回 1，也按盘片类型取常识性的容量 */
+        fun chooseCapacity(
+            isDvd: Boolean,
+            lastLeadOut: Long,
+            readCapacity: Long,
+            profile: Int = 0,
+        ): Long = when {
+            isBdProfile(profile) -> when {
+                lastLeadOut in 8_000_000..40_000_000 -> lastLeadOut
+                readCapacity in 8_000_000..40_000_000 -> readCapacity
+                profile == BD_R_2 && readCapacity > 20_000_000 -> BD_DL_CAPACITY
+                else -> if (profile == BD_R_2) BD_DL_CAPACITY else BD_CAPACITY
+            }
+            profile == DVD_RAM -> when {
+                lastLeadOut in 1_000_000..3_000_000 -> lastLeadOut
+                readCapacity in 1_000_000..3_000_000 -> readCapacity
+                else -> DVD_RAM_CAPACITY
+            }
+            profile == DVD_PLUS_R_DL || profile == DVD_PLUS_R_DL_2 -> when {
+                lastLeadOut in 3_000_000..5_000_000 -> lastLeadOut
+                readCapacity in 3_000_000..5_000_000 -> readCapacity
+                else -> DVD_DL_CAPACITY
+            }
+            isDvd -> when {
                 lastLeadOut in 1_000_000..3_000_000 -> lastLeadOut
                 readCapacity in 1_000_000..3_000_000 -> readCapacity
                 else -> DVD_CAPACITY
             }
-        } else {
-            when {
+            else -> when {
                 lastLeadOut in 100_000..450_000 -> lastLeadOut
                 readCapacity in 100_000..450_000 -> readCapacity
                 else -> CD_CAPACITY
@@ -165,19 +230,24 @@ class DataBurner(
         val info = drive.readDiscInfo(msf = !isDvd)
         val readCap = runCatching {
             val (blocks, _) = drive.readCapacity()
-            // READ CAPACITY のブロック数はセクター数。2352/2048 の違いで水増ししない
+            // READ CAPACITY 的块数就是扇区数。不因 2352/2048 的差异而虚增
             blocks
         }.getOrElse {
             log("disc: READ CAPACITY failed: ${it.message}")
             -1L
         }
-        // 空盤の READ CAPACITY は 1 などを返すドライブがある。CD は DISC INFORMATION の
-        // 「最後に書けるリードアウト位置」(ATIP の容量)を優先し、それも無いときだけ既定値にする。
-        val capacity = chooseCapacity(isDvd, info.lastLeadOut, readCap)
+        // 有些驱动器对空盘的 READ CAPACITY 会返回 1 等值。CD 优先使用 DISC INFORMATION 的
+        // 「最后可写入的读出区位置」（ATIP 容量），只有没有该值时才用默认容量。
+        val capacity = chooseCapacity(isDvd, info.lastLeadOut, readCap, profile)
         val formatDevice = UsbSectorDevice(drive, capacity)
         val hasIso = runCatching { IsoReader.volumeSectors(formatDevice, 0) > 0 }.getOrDefault(false)
         val udfVersion = UdfReader.detect(formatDevice, capacity)
-        val hfsVersion = if (!hasIso && udfVersion == null) HfsReader.detect(formatDevice, capacity) else null
+        val hfsVersion = if (!hasIso && udfVersion == null) {
+            HfsReader.detect(formatDevice, capacity)
+                ?: HfsClassicReader.detect(formatDevice, capacity)
+        } else {
+            null
+        }
         val udfOnly = udfVersion != null && !hasIso
         val hfsOnly = hfsVersion != null && !hasIso && udfVersion == null
         val filesystem = when {
@@ -189,8 +259,8 @@ class DataBurner(
         }
 
         val overwrite = isOverwriteProfile(profile) && !udfOnly && !hfsOnly
-        // DVD-RW RO / DVD+RW は 0xFF のトラック情報が使えないドライブがある。
-        // 既存 ISO のボリュームサイズから、次に書く位置を決める。
+        // DVD-RW RO / DVD+RW 在某些驱动器上无法使用 0xFF 的轨道信息。
+        // 根据既有 ISO 的卷大小，决定下一次写入的位置。
         val volumeEnd = if (overwrite && info.status != 0) {
             runCatching { IsoReader.volumeSectors(formatDevice, 0) }
                 .onFailure { log("disc: volume size read failed: ${it.message}") }
@@ -203,8 +273,8 @@ class DataBurner(
         }
         val track1 = runCatching { drive.readTrackInfo(1) }.getOrNull()
         val tocLeadOut = runCatching { drive.readToc() }.getOrNull()?.second?.toLong() ?: 0
-        // 0xFF はリードアウト寄りの値を返すドライブがある。track 1 の LRA と
-        // TOC のリードアウトも候補にし、一番小さい「書き込み済み末尾」を使う。
+        // 有些驱动器的 0xFF 会返回偏向读出区的值。把 track 1 的 LRA 和
+        // TOC 的读出区也列为候选，使用其中最小的「已写入末尾」。
         var lastRecorded = listOfNotNull(
             track?.takeIf { it.lraValid }?.lra,
             track1?.takeIf { it.lraValid }?.lra,
@@ -217,16 +287,16 @@ class DataBurner(
         var lastSessionFirstTrack = 0
 
         if (info.status != 0) {
-            // CD/DVD とも TOC format 1 のマルチセッション情報を先に見る。
-            // DVD-RW の一部ドライブは READ TRACK INFORMATION を返さない。
+            // CD/DVD 都先查看 TOC format 1 的多会话信息。
+            // DVD-RW 的部分驱动器不返回 READ TRACK INFORMATION。
             val last = runCatching { drive.readTocLastSession() }.getOrNull()
             if (last != null) {
                 lastSessionFirstTrack = last.firstTrack
                 oldStart = last.startLba
                 sessions = last.lastSession
             }
-            // 0xFF の応答が当てにならないドライブもあるので、実トラックを辿って最後のセッションを探す。
-            // DVD は必ず、CD は TOC format 1 が使えなかったときの保険として使う。
+            // 有些驱动器的 0xFF 响应不可靠，因此沿实际轨道查找最后一个会话。
+            // DVD 必定使用，CD 则作为 TOC format 1 不可用时的兜底。
             if ((isDvd || lastSessionFirstTrack == 0) && oldStart <= 0) {
                 val fromTracks = lastSessionFromTracks(drive)
                 if (fromTracks != null) {
@@ -236,7 +306,7 @@ class DataBurner(
                 }
             }
             if (oldStart <= 0 && lastSessionFirstTrack == 0) {
-                // TOC format 1 が使えないドライブ向け: TOC の最後のトラックからも探す
+                // 面向 TOC format 1 不可用的驱动器：也从 TOC 的最后一个轨道查找
                 val toc = runCatching { drive.readToc() }.getOrNull()
                 val last = runCatching { drive.readTocLastSession() }.getOrNull()
                 if (toc != null) {
@@ -255,9 +325,9 @@ class DataBurner(
         }
 
         if (sessions > 1) {
-            // 2 セッション目以降では track 1 の LRA は最初のセッションの末尾。
-            // 最後のセッションの末尾は 0xFF の LRA か TOC のリードアウトなので、
-            // 小さいほうを選ぶと前のセッションを上書きする。
+            // 从第 2 个会话起，track 1 的 LRA 是最初会话的末尾。
+            // 最后会话的末尾是 0xFF 的 LRA 或 TOC 的读出区，
+            // 若选较小的值会覆盖前一个会话。
             lastRecorded = listOfNotNull(
                 track?.takeIf { it.lraValid }?.lra,
                 tocLeadOut.takeIf { it > 0 },
@@ -267,8 +337,8 @@ class DataBurner(
         var resumableTrack = false
         if (isDvd && info.status != 0) {
             val lastReal = lastTrackNumber()
-            // このドライブは READ DISC INFORMATION のセッション数が古いことがある。
-            // データディスクは 1 セッション 1 トラックなので、実トラック数で補う。
+            // 该驱动器的 READ DISC INFORMATION 会话数有时是旧值。
+            // 数据盘 1 个会话 1 条轨道，因此用实际轨道数补足。
             if (lastReal > sessions) sessions = lastReal
             val nt = (lastReal + 1).coerceAtMost(99)
             val tiNext = runCatching { drive.readTrackInfo(nt) }.getOrNull()
@@ -285,9 +355,9 @@ class DataBurner(
         }
 
         if (!overwrite && isDvd && info.status == 1) {
-            // READ TRACK INFORMATION が使えないドライブでは、最初のセッションの
-            // 先頭が 0 なので oldSessionStart だけでは次の位置が分からない。
-            // 書き込み済み末尾からリードアウトぶん離した位置を次のセッションにする。
+            // 在 READ TRACK INFORMATION 不可用的驱动器上，第一个会话的
+            // 起始为 0，仅凭 oldSessionStart 无法得知下一个位置。
+            // 把从已写入末尾拉开读出区距离的位置作为下一个会话。
             val afterData = ((lastRecorded + 1 + 2048 + 15) / 16) * 16
             if (nextStart <= oldStart || nextStart <= lastRecorded) {
                 nextStart = afterData.coerceAtMost(capacity - 1)
@@ -295,14 +365,14 @@ class DataBurner(
         }
 
         if (overwrite) {
-            // 上書き可能な盤は「単一セッション」として扱う。旧ファイルの実データは
-            // そのまま残し、ISO のボリュームサイズの後ろに新しいセッションを置く。
+            // 可覆写的盘按「单会话」处理。旧文件的实际数据
+            // 原样保留，把新会话放在 ISO 卷大小之后。
             oldStart = 0
             if (info.status == 0) {
                 nextStart = 0
                 sessions = 0
             } else {
-                // ISO のボリュームサイズが読めないときは追記位置を決めない(先頭を壊さない)
+                // 读不到 ISO 卷大小时不决定追加位置（以免损坏开头）
                 nextStart = if (volumeEnd > 0) ((volumeEnd + 15) / 16) * 16 else 0
                 sessions = 1
                 if (lastTrack == 0) lastTrack = 1
@@ -358,8 +428,8 @@ class DataBurner(
     }
 
     /**
-     * 実トラックを 1 から順に読み、最後のセッションの先頭 LBA・セッション番号・最初のトラック番号を返す。
-     * データディスクは 1 セッション 1 トラックなので、これで 0xFF の曖昧さを避けられる。
+     * 从 1 开始依次读取实际轨道，返回最后一个会话的起始 LBA、会话号和第一个轨道号。
+     * 数据盘 1 个会话 1 条轨道，因此这样可以避开 0xFF 的歧义。
      */
     private fun lastSessionFromTracks(drive: UsbScsiDrive): Triple<Long, Int, Int>? {
         val limit = 99
@@ -370,7 +440,7 @@ class DataBurner(
         for (t in 1..limit) {
             val ti = runCatching { drive.readTrackInfo(t) }.getOrNull()
             if (ti == null) {
-                // 空盤では 1 から順に全部失敗する。99 回も問い合わせない。
+                // 空盘时从 1 开始会全部失败。不询问满 99 次。
                 misses++
                 if (misses >= 3) break
                 continue
@@ -394,9 +464,9 @@ class DataBurner(
     }
 
     /**
-     * データの無い未完了セッション。書き込み開始直後に失敗した盤がこの状態になり、
-     * そのままでは「前回のセッションが正常に閉じていません」で永久に書き込めない。
-     * 中身が無いことを確認できたときだけ、消去して空盤に戻す。
+     * 没有数据的未完成会话。写入刚开始就失败的盘会处于此状态，
+     * 照旧会以「上一个会话未正常关闭」为由永远无法再写。
+     * 只有在确认其中没有内容时，才擦除并恢复为空盘。
      */
     private fun isEmptyOpenSession(s: DataDiscState): Boolean =
         !s.overwrite && s.status == 1 && s.lastSessionState == 1 &&
@@ -411,7 +481,7 @@ class DataBurner(
         onProgress: (Float) -> Unit = {},
         check: () -> Unit = {},
     ): DataBurnResult {
-        // 入れた直後は回転が安定していないことがある
+        // 刚放入盘时旋转可能尚未稳定
         waitReady(60, check)
         var state = probe()
         log(
@@ -421,12 +491,12 @@ class DataBurner(
                 } next=${state.nextSessionStart} nwa=${state.nwa} sessions=${state.sessions}",
         )
         if (isEmptyOpenSession(state)) {
-            // クイック消去では直らない。DVD-RW sequential は完全消去してから書き直す。
+            // 快速擦除无法修复。DVD-RW sequential 需完全擦除后重写。
             log("data disc: empty unfinished session; full erase required")
             throw IOException(S(R.string.data_disc_need_full_erase))
         }
         if (!isSupportedProfile(state.profile, state.status)) {
-            throw IOException("このメディアへのデータ書き込みはまだ対応していません: ${state.profileName}")
+            throw IOException("data writing to this media is not supported yet: ${state.profileName}")
         }
         if (state.udfOnly) {
             throw IOException(S(R.string.data_disc_udf_readonly))
@@ -435,53 +505,55 @@ class DataBurner(
             throw IOException(S(R.string.data_disc_hfs_readonly))
         }
         if (!state.writable) {
-            throw IOException("このディスクには書き込めません(status=${state.status})。先に消去してください")
+            throw IOException("cannot write to this disc (status=${state.status}). Erase it first")
         }
         if (state.overwrite && opt.testWrite) {
-            throw IOException("この RW ディスクではテスト書き込みができません")
+            throw IOException("test writing is not available on this RW disc")
         }
-        // 追記の失敗で空の予約トラックだけが残った盤は、そのトラックに書き直せる。
+        // 因追加写入失败而只残留空预约轨道的盘，可以直接重写到该轨道。
         val resumableReserved = state.resumable
         if (resumableReserved) log("data disc: resumable blank reserved track found")
         if (!state.overwrite && state.appendable && !resumableReserved &&
             (state.lastSessionState == 1 || state.lastSessionState == 2 ||
                 (state.lastSessionState == 0 && state.filesystem.isEmpty()))
         ) {
-            throw IOException("前回のセッションが正常に閉じていません。書き込みを中止します")
+            throw IOException("previous session was not closed properly. Aborting write")
         }
 
         val capacity = state.capacitySectors
         val device = UsbSectorDevice(drive, capacity)
-        // DVD-RW sequential で Incremental Streaming (feature 21h) が使えない
-        // ドライブは、growisofs と同じく DAO に切り替える。DAO は追記できない。
+        // DVD-RW sequential 下不支持 Incremental Streaming (feature 21h) 的
+        // 驱动器，与 growisofs 一样切换到 DAO。DAO 无法追加写入。
         val feature21 = runCatching { drive.hasFeature(0x21) }.getOrDefault(true)
         val dao = state.isDvd && state.profile == DVD_RW_SEQ && !feature21 && !state.overwrite
         if (dao) log("data disc: feature 21h is off; using DAO (no append)")
-        // DVD-RW は restricted/sequential とも実質 32 KiB パケットで書く。
-        // full erase 後に sequential (0x14) へ戻った盤を、1 セクターずつ書いて
-        // 失敗するのを防ぐ。DAO はパケットを使わない。
+        // DVD-RW 的 restricted/sequential 实际上都以 32 KiB 数据包写入。
+        // 避免 full erase 后回到 sequential (0x14) 的盘逐扇区写入而失败。
+        // DAO 不使用数据包。
         val packetSectors = when {
             dao -> 1
+            isBdProfile(state.profile) -> 32
+            state.profile == DVD_PLUS_R || state.profile == DVD_PLUS_R_DL || state.profile == DVD_PLUS_R_DL_2 -> 16
             state.overwrite || state.profile == DVD_RW_SEQ -> 16
             else -> 1
         }
 
         if (state.appendable && !state.overwrite && state.oldSessionStart <= 0) {
-            // 最初のセッション以外は oldSessionStart が 0 より後になるはず。
-            // 特定できていない(lastSessionFirstTrack == 0)なら追記しない。
+            // 除第一个会话外，oldSessionStart 应大于 0。
+            // 若未能确定（lastSessionFirstTrack == 0）则不追加写入。
             if (state.lastSessionFirstTrack != 1) {
-                throw IOException("最後のセッションの位置を特定できません(追記を中止します)")
+                throw IOException("cannot locate the last session (aborting append)")
             }
         }
-        // 既存セッションを読む(最初のセッションが LBA 0 から始まる場合もある)
-        // 上書き可能な盤は単一セッションなので、常に LBA 0 から読む。
+        // 读取既有会话（第一个会话也可能从 LBA 0 开始）
+        // 可覆写的盘是单会话，因此始终从 LBA 0 读取。
         val existing = when {
             state.overwrite && state.status != 0 -> IsoReader.read(device, 0)
             state.appendable -> IsoReader.read(device, state.oldSessionStart)
             else -> null
         }
         val merged = SessionMerger.merge(existing, added)
-        // 読み取り元を先に確認する(ここで失敗すれば盤に触らない)
+        // 先确认读取来源（这里失败就不会碰盘面）
         IsoWriter.preflight(merged, check)
 
         val leadOutMargin = if (state.isDvd) 2048L else 7000L
@@ -491,7 +563,7 @@ class DataBurner(
             else -> 1
         }
         val unitKbps = if (state.isDvd) 1350 else 176
-        // 速度指定が無いときは、データ書き込みで余裕のある速度にする(最大速度は失敗しやすい)
+        // 没有速度指定时，选用数据写入留有余量的速度（最大速度容易失败）
         val speedX = if (opt.speedX > 0) opt.speedX else if (state.isDvd) 4 else 8
         val multi = if (state.overwrite) true else if (dao) false else !opt.finalize
 
@@ -501,13 +573,13 @@ class DataBurner(
         var locked = false
         var closeAttempted = false
         try {
-            // 1. 誤抜去を防ぐ
+            // 1. 防止误弹出
             drive.preventMediumRemoval(true)
             locked = true
-            // 2. 速度(失敗しても続行)
+            // 2. 速度（失败也继续）
             runCatching { drive.setWriteSpeed(speedX * unitKbps) }
                 .onFailure { log("data disc: set speed failed: ${it.message}") }
-            // 3. 書き込み条件(失敗したら書かない)
+            // 3. 写入条件（失败则不写）
             runCatching {
                 drive.setWriteParameters(
                     writeType = writeType,
@@ -521,19 +593,19 @@ class DataBurner(
                 )
             }.onFailure {
                 log("data disc: set write parameters failed: ${it.message}")
-                throw IOException("書き込み条件を設定できません: ${it.message}", it)
+                throw IOException("failed to set write parameters: ${it.message}", it)
             }
 
-            // 4. 新しいセッションの開始位置
+            // 4. 新会话的起始位置
             sessionStart = if (opt.sessionStartOverride >= 0) opt.sessionStartOverride else state.nextSessionStart
             if (state.overwrite) {
-                // DVD-RW RO / DVD+RW: 予約トラックは使わず、ISO の後ろにそのまま書く。
-                // 32 KiB 単位で書けるよう、パケット境界にそろえる。
+                // DVD-RW RO / DVD+RW: 不使用预约轨道，直接写在 ISO 之后。
+                // 为能以 32 KiB 单位写入，对齐数据包边界。
                 if (state.status != 0 && sessionStart <= 0) {
-                    throw IOException("追記位置を特定できません(ISO のボリュームサイズを読めませんでした)")
+                    throw IOException("cannot determine append position (failed to read ISO volume size)")
                 }
                 if (sessionStart % 16L != 0L) {
-                    throw IOException("セッション開始位置が 16 セクター境界ではありません: $sessionStart")
+                    throw IOException("session start is not on a 16-sector boundary: $sessionStart")
                 }
                 log("data disc: overwrite (grow) from $sessionStart")
             } else if (state.isDvd) {
@@ -551,22 +623,22 @@ class DataBurner(
                 }
                 if (provisional + relative.sessionSectors + leadOutMargin > capacity) {
                     throw IOException(
-                        "容量が足りません(予約前): 必要 ${provisional + relative.sessionSectors + leadOutMargin} セクター、盤 $capacity セクター",
+                        "not enough capacity (before reserve): need ${provisional + relative.sessionSectors + leadOutMargin} sectors, disc has $capacity sectors",
                     )
                 }
                 if (state.appendable && provisional <= state.lastRecorded) {
-                    // 予約する前に止める。ここを通すと、旧セッションの上に空の
-                    // 予約トラックだけが残り、盤が書き込み不能になる。
+                    // 在预约前先拦截。若放行，旧会话之上只会残留一个空的
+                    // 预约轨道，导致盘无法再写入。
                     throw IOException(
-                        "追記の開始位置が不正です(予約前): next=$provisional last=${state.lastRecorded}",
+                        "invalid append start (before reserve): next=$provisional last=${state.lastRecorded}",
                     )
                 }
                 if (opt.testWrite || dao) {
-                    // テスト書き込みと DAO はトラックを予約しない
+                    // 测试写入和 DAO 不预约轨道
                     sessionStart = provisional
                 } else {
-                    // 追記のとき、前回の失敗で空の予約トラックが残っていることがある。
-                    // それをそのまま使えば、新しいトラックを増やさずに書き直せる。
+                    // 追加写入时，上次失败可能残留空的预约轨道。
+                    // 直接使用它即可，无需新增轨道就能重写。
                     val newTrack = (lastTrackNumber() + 1).coerceAtMost(99)
                     dataTrack = newTrack
                     val pre = if (state.appendable) {
@@ -577,13 +649,13 @@ class DataBurner(
                         sessionStart = pre!!.nwa
                         log("data disc: reuse reserved track $newTrack at $sessionStart")
                     } else {
-                        // DVD-R の予約は ECC ブロック(16 セクター)単位に切り上げる
+                        // DVD-R 的预约按 ECC 块（16 扇区）为单位向上取整
                         val reserve = (relative.sessionSectors + 15) and -16L
                         log("data disc: reserve $reserve blocks")
                         drive.reserveTrack(reserve)
                         log("data disc: reserve done")
-                        // 0xFF(不可視トラック)を返さないドライブがある。
-                        // 追記では新しいトラック番号 (track 1 は旧セッション) を見る。
+                        // 有些驱动器不返回 0xFF（不可见轨道）。
+                        // 追加写入时查看新的轨道号（track 1 属于旧会话）。
                         val ti = runCatching { drive.readTrackInfo(0xFF) }.getOrElse {
                             log("data disc: READ TRACK INFO(FF) failed: ${it.message}")
                             null
@@ -597,12 +669,12 @@ class DataBurner(
                             null
                         }
                         sessionStart = when {
-                            // 新しいトラックの NWA が分かれば、それが唯一の正しい位置。
+                            // 只要能拿到新轨道的 NWA，它就是唯一正确的位置。
                             tiNew?.nwaValid == true &&
                                 (!state.appendable || tiNew.nwa > state.lastRecorded) -> tiNew.nwa
-                            // 追記で NWA が取れないなら、推測で書かない。
+                            // 追加写入拿不到 NWA 时，不做猜测性写入。
                             state.appendable -> throw IOException(
-                                "追記位置を取得できません(READ TRACK INFORMATION($newTrack) が使えません)",
+                                "cannot obtain append position (READ TRACK INFORMATION($newTrack) unavailable)",
                             )
                             ti?.nwaValid == true -> ti.nwa
                             ti1?.nwaValid == true -> ti1.nwa
@@ -614,22 +686,22 @@ class DataBurner(
                 }
                 if (sessionStart < 0) sessionStart = 0
                 if (sessionStart % 16L != 0L) {
-                    throw IOException("DVD のセッション開始位置が 16 セクター境界ではありません: $sessionStart")
+                    throw IOException("DVD session start is not on a 16-sector boundary: $sessionStart")
                 }
                 if (sessionStart + relative.sessionSectors + leadOutMargin > capacity) {
                     throw IOException(
-                        "容量が足りません: 開始 $sessionStart + 必要 ${relative.sessionSectors} + 余白 $leadOutMargin > 盤 $capacity",
+                        "not enough capacity: start $sessionStart + need ${relative.sessionSectors} + margin $leadOutMargin > disc $capacity",
                     )
                 }
             }
             if (sessionStart < 0) sessionStart = 0
             if (state.appendable && sessionStart <= state.oldSessionStart) {
                 throw IOException(
-                    "追記の開始位置が不正です: next=$sessionStart old=${state.oldSessionStart}",
+                    "invalid append start: next=$sessionStart old=${state.oldSessionStart}",
                 )
             }
 
-            // 5. 最終レイアウトと容量
+            // 5. 最终布局与容量
             val planned = IsoWriter.plan(
                 merged,
                 IsoWriteOptions(
@@ -644,12 +716,12 @@ class DataBurner(
             val capacityMargin = if (state.overwrite) 0L else leadOutMargin
             if (planned.totalSectors + capacityMargin > capacity) {
                 throw IOException(
-                    "容量が足りません(リードアウト分を含む): 必要 ${planned.totalSectors + capacityMargin} セクター、盤 $capacity セクター",
+                    "not enough capacity (including lead-out): need ${planned.totalSectors + capacityMargin} sectors, disc has $capacity sectors",
                 )
             }
             log("data disc: sessionStart=$sessionStart sessionSectors=${planned.sessionSectors} total=${planned.totalSectors}")
 
-            // 6. 書き込み
+            // 6. 写入
             var dataWritten = false
             var closed = false
             try {
@@ -661,8 +733,8 @@ class DataBurner(
                 drive.synchronizeCache()
                 if (state.overwrite) {
                     if (sessionStart > 0) {
-                        // 旧い巻描述符を退避してから、新しいセッションのものを先頭へコピーする。
-                        // コピーに失敗したら戻し、古い ISO を読めるままにする。
+                        // 先备份旧的卷描述符，再把新会话的卷描述符复制到开头。
+                        // 复制失败则还原，让旧 ISO 保持可读。
                         val backup = device.read(16, 16)
                         log("data disc: copy volume descriptors from ${sessionStart + 16} to 16")
                         try {
@@ -675,12 +747,12 @@ class DataBurner(
                             throw e
                         }
                         if (IsoReader.volumeSectors(device, 0) <= 0) {
-                            throw IOException("書き込み後の ISO を先頭から読めません")
+                            throw IOException("cannot read back the written ISO from the beginning")
                         }
                     }
                     closed = true
                 } else if (!opt.testWrite) {
-                    // セッションを閉じる。finalize=false でも、リードアウトは書いて追記可能な状態にする
+                    // 关闭会话。即使 finalize=false，也会写读出区并保持可追加写入的状态
                     log("data disc: close session finalize=${opt.finalize}")
                     closeAttempted = true
                     closeSessionWithWait(state.isDvd, check, track = dataTrack)
@@ -688,15 +760,15 @@ class DataBurner(
                     if (opt.finalize || dao) {
                         val after = probe()
                         if (after.status != 2) {
-                            throw IOException("盤を閉じられませんでした(status=${after.status})")
+                            throw IOException("failed to finalize the disc (status=${after.status})")
                         }
                     }
                 }
-                // 閉じたあとに読み返す(開いたままのトラックは読めないドライブもある)
+                // 关闭后读回校验（有的驱动器读不了保持打开的轨道）
                 if (opt.verify && !opt.testWrite) {
                     log("data disc: verify")
                     IsoWriter.verify(planned, device, check) { p -> onProgress(0.9f + p * 0.1f) }
-                    // ファイルだけでなく、新しいセッションの ISO 構造も読み直す
+                    // 不仅读文件，还要重新读取新会话的 ISO 结构
                     val readBack = IsoReader.read(device, if (state.overwrite) 0 else sessionStart)
                     log("data disc: read back ${readBack.children.size} top-level items")
                 }
@@ -706,12 +778,12 @@ class DataBurner(
                     runCatching { drive.synchronizeCache() }
                         .onFailure { log("data disc: sync after failure failed: ${it.message}") }
                     if (dataWritten) {
-                        // 全データを書き終えているなら、閉じられれば読める盤になる
+                        // 若已写完全部数据，能关闭的话盘就可读
                         closeAttempted = true
                         runCatching { closeSessionWithWait(state.isDvd, check, 5 * 60_000L, dataTrack) }
                             .onFailure { log("data disc: close after failure failed: ${it.message}") }
                     } else {
-                        // 途中まで: 閉じない(欠けた木を「読める盤」にしない)
+                        // 只写了一部分：不关闭（避免把残缺的树变成「可读的盘」）
                         log("data disc: session left open after incomplete write (will not append)")
                     }
                 }
@@ -726,22 +798,183 @@ class DataBurner(
     }
 
     /**
-     * 書き込み途中でセッションを閉じられなかった盤を修復する。
-     * データはそのままに、トラック/セッションのリードアウトだけを書き、
-     * 他の機器から読める状態にする。未完了のファイルは不完全なまま。
+     * 调试用：把现成的 UDF/ISO 镜像原样作为单个会话写入。
+     * 仅面向擦除后的空 DVD-RW（sequential / restricted overwrite）。
+     * 正常的应用路径不使用。
+     */
+    fun burnRawImage(
+        image: File,
+        finalize: Boolean = true,
+        verify: Boolean = true,
+        onProgress: (Float) -> Unit = {},
+        check: () -> Unit = {},
+    ): RawImageBurnResult {
+        require(image.isFile) { "image not found: ${image.path}" }
+        val length = image.length()
+
+        waitReady(60, check)
+        val state = probe()
+        log(
+            "raw image: ${state.profileName} status=${state.status} capacity=${state.capacitySectors} " +
+                "next=${state.nextSessionStart} overwrite=${state.overwrite}",
+        )
+        val plan = RawImagePlanner.plan(length, state)
+        val sectors = plan.sectors
+        val padded = plan.paddedSectors
+        val packet = plan.packetSectors
+        val sessionStart = if (state.overwrite) {
+            val s = state.nextSessionStart.coerceAtLeast(0)
+            if (s % 16L != 0L) throw IOException("overwrite start is not on a 16-sector boundary: $s")
+            RawImagePlanner.requireSessionStartZero(s)
+            s
+        } else {
+            0L
+        }
+
+        var locked = false
+        try {
+            drive.preventMediumRemoval(true)
+            locked = true
+            runCatching { drive.setWriteSpeed(if (state.isDvd) 4 * 1350 else 8 * 176) }
+                .onFailure { log("raw image: set speed failed: ${it.message}") }
+            drive.setWriteParameters(
+                writeType = if (state.isDvd) 0 else 1,
+                testWrite = false,
+                multiSession = state.overwrite || !finalize,
+                blockType = 8,
+                sessionFormat = 0,
+                trackMode = if (state.isDvd) 5 else 4,
+                taoGap = if (state.isDvd) 0 else 150,
+                profile = state.profile,
+            )
+
+            var start = sessionStart
+            var dataTrack = 1
+            if (!state.overwrite) {
+                log("raw image: reserve $padded blocks")
+                drive.reserveTrack(padded.toLong())
+                // 有的盘在擦除后仍残留旧轨道。不看预约新增的最后一条
+                // 轨道的话，会写到旧轨道的 NWA(=0) 上。
+                var highest = 0
+                var misses = 0
+                for (t in 1..99) {
+                    val ti = runCatching { drive.readTrackInfo(t) }.getOrNull()
+                    if (ti == null) {
+                        misses++
+                        if (misses >= 3) break
+                        continue
+                    }
+                    misses = 0
+                    highest = t
+                    log(
+                        "raw image: track$t start=${ti.trackStart} nwa=${ti.nwa}/${ti.nwaValid} " +
+                            "lra=${ti.lra}/${ti.lraValid} blank=${ti.blank}",
+                    )
+                }
+                val tiNew = if (highest > 0) runCatching { drive.readTrackInfo(highest) }.getOrNull() else null
+                val tiAny = runCatching { drive.readTrackInfo(0xFF) }.getOrNull()
+                start = when {
+                    tiNew?.nwaValid == true -> tiNew.nwa
+                    tiNew != null && tiNew.trackStart > 0 -> tiNew.trackStart
+                    tiAny?.nwaValid == true -> tiAny.nwa
+                    else -> 0L
+                }
+                dataTrack = maxOf(highest, 1)
+                // 该 UDF 镜像的 VRS/AVDP 以 LBA 0 为基准，写到会话起始
+                // 不为 0 的盘上会无法读取。写入前先拦截。
+                if (start != 0L) {
+                    throw IOException(
+                        "UDF image must be written from LBA 0 (actual start: $start). " +
+                            "Use a new disc",
+                    )
+                }
+                RawImagePlanner.requireSessionStartZero(start)
+                if (start % 16L != 0L) {
+                    throw IOException("write start is not on a 16-sector boundary: $start")
+                }
+            }
+            log("raw image: write start=$start track=$dataTrack sectors=$sectors padded=$padded")
+
+            RandomAccessFile(image, "r").use { raf ->
+                var written = 0
+                while (written < padded) {
+                    check()
+                    val n = minOf(packet, padded - written)
+                    val buf = ByteArray(n * 2048)
+                    val actual = minOf(n, sectors - written)
+                    if (actual > 0) raf.readFully(buf, 0, actual * 2048)
+                    drive.writeData10(start + written, 2048, buf, 0, n)
+                    written += n
+                    onProgress(written.toFloat() / padded)
+                }
+            }
+            drive.synchronizeCache()
+            log("raw image: data written")
+
+            if (!state.overwrite) {
+                closeSessionWithWait(state.isDvd, check, 5 * 60_000L, dataTrack)
+                log("raw image: session closed")
+            }
+
+            val after = probe()
+            var version: String? = null
+            var topLevel = emptyList<String>()
+            var verifyError: String? = null
+            if (verify) {
+                try {
+                    val device = UsbSectorDevice(drive, state.capacitySectors)
+                    val edge = minOf(16, sectors)
+                    val expectedHead = ByteArray(edge * 2048)
+                    val expectedTail = ByteArray(edge * 2048)
+                    RandomAccessFile(image, "r").use { raf ->
+                        raf.readFully(expectedHead)
+                        raf.seek((sectors - edge).toLong() * 2048L)
+                        raf.readFully(expectedTail)
+                    }
+                    val head = device.read(start, edge)
+                    val tail = device.read(start + sectors - edge, edge)
+                    if (!head.contentEquals(expectedHead)) {
+                        verifyError = "head ${edge} sectors do not match on read-back"
+                    } else if (!tail.contentEquals(expectedTail)) {
+                        verifyError = "tail ${edge} sectors do not match on read-back"
+                    }
+                    if (verifyError == null) {
+                        version = UdfReader.detect(device, state.capacitySectors)
+                        val tree = UdfReader.read(device, sectors - 1L, state.capacitySectors)
+                        topLevel = tree.children.map { it.name }
+                        log("raw image: verify version=$version top=$topLevel")
+                    } else {
+                        log("raw image: verify failed: $verifyError")
+                    }
+                } catch (e: Throwable) {
+                    verifyError = e.message ?: e.javaClass.simpleName
+                    log("raw image: verify failed: $verifyError")
+                }
+            }
+            onProgress(1f)
+            return RawImageBurnResult(after, start, sectors, version, topLevel, verifyError)
+        } finally {
+            if (locked) runCatching { drive.preventMediumRemoval(false) }
+        }
+    }
+
+    /**
+     * 修复写入途中未能关闭会话的盘。
+     * 数据保持不动，只写入轨道/会话的读出区，
+     * 使盘可以被其他设备读取。未完成的文件保持不完整。
      */
     fun repairIncompleteSession(check: () -> Unit = {}): DataDiscState {
         waitReady(120, check)
         val before = probe()
         if (before.overwrite) {
-            throw IOException("この盤は上書き可能な RW です。必要なら消去して書き直してください")
+            throw IOException("this disc is an overwritable RW. Erase and rewrite it if needed")
         }
         if (before.status == 2 && before.lastSessionState == 3) {
             return before
         }
         if (before.status != 1 || before.lastSessionState == 3) {
             throw IOException(
-                "この盤は修復できません(status=${before.status}, last=${before.lastSessionState})",
+                "this disc cannot be repaired (status=${before.status}, last=${before.lastSessionState})",
             )
         }
         var locked = false
@@ -750,9 +983,9 @@ class DataBurner(
             locked = true
             runCatching { drive.synchronizeCache() }
                 .onFailure { log("repair: sync failed: ${it.message}") }
-            // 通常の書き込みと同じくマルチセッションを有効にしてから閉じる。
-            // これをしないと、ドライブが「最後のセッション」と判断して DVD-ROM に
-            // ファイナライズしてしまい、追記できなくなる。
+            // 与正常写入一样，先启用多会话再关闭。
+            // 不这样做的话，驱动器会判定为「最后一个会话」而将盘
+            // finalize 成 DVD-ROM，导致无法追加写入。
             val writeType = if (before.isDvd) 0 else 1
             runCatching {
                 drive.setWriteParameters(
@@ -771,7 +1004,7 @@ class DataBurner(
             val after = probe()
             log("repair: status=${after.status} lastSessionState=${after.lastSessionState}")
             if (after.lastSessionState != 3 && after.status != 2) {
-                throw IOException("セッションを閉じましたが、盤はまだ完了状態ではありません")
+                throw IOException("session closed but the disc is not finalized yet")
             }
             return after
         } finally {
@@ -780,19 +1013,64 @@ class DataBurner(
     }
 
     /**
-     * RW 盤を消去する。quick = true なら目次だけ消す速い消去。
-     * BLANK は IMMED で戻るので、盤が空になるまで TEST UNIT READY と
-     * READ DISC INFORMATION で確認する。
+     * 调试用：先关闭写入途中残留的空轨道，再关闭会话。
+     * 正常的 [repairIncompleteSession] 会忽略空轨道，
+     * 用于确认以 72/04 (empty session) 失败的盘。
+     */
+    fun debugCloseEmptyTrackAndSession(check: () -> Unit = {}): DataDiscState {
+        waitReady(300, check)
+        val before = probe()
+        log("debug close: status=${before.status} lastSession=${before.lastSessionState} profile=0x%04X".format(before.profile))
+        val tracks = ArrayList<Pair<Int, UsbScsiDrive.TrackInfo>>()
+        var misses = 0
+        for (t in 1..99) {
+            val ti = runCatching { drive.readTrackInfo(t) }.getOrNull()
+            if (ti == null) {
+                misses++
+                if (misses >= 3) break
+                continue
+            }
+            misses = 0
+            tracks += t to ti
+            log(
+                "debug close: track$t start=${ti.trackStart} nwa=${ti.nwa}/${ti.nwaValid} " +
+                    "lra=${ti.lra}/${ti.lraValid} blank=${ti.blank}",
+            )
+        }
+        val highest = tracks.maxOfOrNull { it.first } ?: 1
+        var locked = false
+        try {
+            drive.preventMediumRemoval(true)
+            locked = true
+            for (t in highest downTo 1) {
+                runCatching { drive.closeTrackSession(1, track = t, immed = false) }
+                    .onSuccess { log("debug close: track$t closed") }
+                    .onFailure { log("debug close: track$t close failed: ${it.message}") }
+            }
+            closeSessionWithWait(before.isDvd, check, 5 * 60_000L, highest)
+            waitReady(300, check)
+            val after = probe()
+            log("debug close: after status=${after.status} lastSession=${after.lastSessionState} fs=${after.filesystem}")
+            return after
+        } finally {
+            if (locked) runCatching { drive.preventMediumRemoval(false) }
+        }
+    }
+
+    /**
+     * 擦除 RW 盘。quick = true 时是只清目录的快速擦除。
+     * BLANK 以 IMMED 方式立即返回，因此用 TEST UNIT READY 和
+     * READ DISC INFORMATION 确认直到盘变空。
      */
     fun erase(quick: Boolean, onProgress: (Float) -> Unit = {}, check: () -> Unit = {}) {
         val profile = drive.currentProfile()
         if (!isErasableProfile(profile)) {
-            throw IOException("このメディアは消去できません: ${drive.profileName(profile)}")
+            throw IOException("this media cannot be erased: ${drive.profileName(profile)}")
         }
         val isDvd = isDvdProfile(profile)
-        // DVD-RW sequential はクイック消去すると「fast-blanked」になり、
-        // 次の WRITE が ILLEGAL MODE FOR THIS TRACK (5/64) で失敗する。
-        // 書き直せる状態に戻すには完全消去が要る。
+        // DVD-RW sequential 快速擦除后会变成「fast-blanked」状态，
+        // 下一次 WRITE 会以 ILLEGAL MODE FOR THIS TRACK (5/64) 失败。
+        // 要恢复到可重写的状态需要完全擦除。
         val fullBlank = !quick || profile == DVD_RW_SEQ
         if (quick && fullBlank) log("data disc: DVD-RW sequential needs full blank; ignoring quick")
         log("data disc: erase profile=0x%04X quick=%b full=%b".format(profile, quick, fullBlank))
@@ -802,6 +1080,13 @@ class DataBurner(
             locked = true
             if (profile == 0x001A) {
                 drive.formatDvdPlusRw(quick)
+            } else if (profile == BD_RE) {
+                val blocks = runCatching { drive.readCapacity().first }
+                    .getOrDefault(0x00B87400L)
+                    .coerceIn(1L, 0xFFFF_FFFFL)
+                drive.formatBdRe(blocks)
+            } else if (profile == DVD_RAM) {
+                drive.formatDvdRam(DVD_RAM_CAPACITY)
             } else {
                 drive.blank(minimal = !fullBlank)
             }
@@ -819,15 +1104,15 @@ class DataBurner(
                 onProgress(((System.currentTimeMillis() - t0).toFloat() / limit).coerceIn(0f, 0.99f))
                 Thread.sleep(1000)
             }
-            throw IOException("消去が終わりませんでした")
+            throw IOException("erase did not finish in time")
         } finally {
             if (locked) runCatching { drive.preventMediumRemoval(false) }
         }
     }
 
     /**
-     * セッションを閉じる。書き込み直後はドライブが「長い書き込み中」で
-     * CLOSE(0x5B) に NOT READY(04/08) を返すことがあるので、準備できるまで待って再試行する。
+     * 关闭会话。写入刚结束时驱动器可能处于「长时间写入中」状态，
+     * 对 CLOSE(0x5B) 返回 NOT READY(04/08)，因此等待就绪后重试。
      */
     private fun closeSessionWithWait(
         isDvd: Boolean,
@@ -835,7 +1120,7 @@ class DataBurner(
         timeoutMs: Long = 15 * 60_000L,
         track: Int = 0,
     ) {
-        // まず書き込みキャッシュが落ち着くのを待つ。失敗しても CLOSE 自体は試す。
+        // 先等写入缓存稳定。即使失败也会尝试 CLOSE 本身。
         runCatching { waitReady(300, check) }
             .onFailure { log("data disc: wait before close failed: ${it.message}") }
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -846,14 +1131,14 @@ class DataBurner(
             check()
             try {
                 drive.closeTrackSession(2, immed = false)
-                // コマンドはリードアウトを書き終えるまで戻らない。それでも
-                // ドライブによっては状態が遅れて変わるので、もう一度確認する。
+                // 该命令要写完读出区才会返回。即便如此，有的驱动器
+                // 状态会延迟变化，因此再确认一次。
                 if (waitSessionSettled(isDvd, check, 2 * 60_000L)) return
                 log("data disc: close not settled; retrying")
             } catch (e: ScsiException) {
                 last = e
                 if (e.senseKey == 2 && e.asc == 0x04) {
-                    // 04/08 = 長い書き込み中、04/07 = 処理中
+                    // 04/08 = 长时间写入中，04/07 = 处理中
                     waited++
                     if (waited == 1 || waited % 10 == 0) {
                         log("data disc: close waiting (${waited}s): ${e.message}")
@@ -862,13 +1147,13 @@ class DataBurner(
                     continue
                 }
                 if (e.senseKey == 5 && e.asc == 0x24) {
-                    // すでに閉じているドライブ向け。状態が落ち着くまで待つ。
+                    // 面向已关闭的驱动器。等待状态稳定。
                     if (waitSessionSettled(isDvd, check, 2 * 60_000L)) return
                 }
                 if (e.senseKey == 5 && e.asc == 0x72 && e.ascq == 0x03 && !trackCloseTried) {
-                    // 72/03 = セッション内に閉じていないトラックがある。
-                    // 自動で用意された予約トラックはサイズが未確定なことがあり、
-                    // 先にトラックを閉じないとセッションを閉じられない。
+                    // 72/03 = 会话内存在未关闭的轨道。
+                    // 自动准备的预约轨道有时尺寸未确定，
+                    // 不先关闭轨道就无法关闭会话。
                     trackCloseTried = true
                     log("data disc: incomplete track in session; closing track")
                     runCatching { drive.closeTrackSession(1, track = track, immed = false) }
@@ -878,10 +1163,10 @@ class DataBurner(
                 throw e
             }
         }
-        throw IOException("セッションを閉じられませんでした(ドライブが書き込み中のままです)", last)
+        throw IOException("failed to close session (drive remained in writing state)", last)
     }
 
-    /** 最後の(いちばん大きい番号の)実トラック。CLOSE TRACK に使う。 */
+    /** 最后一条（编号最大的）实际轨道。用于 CLOSE TRACK。 */
     private fun lastTrackNumber(): Int {
         var best = 0
         var misses = 0
@@ -898,7 +1183,7 @@ class DataBurner(
         return best
     }
 
-    /** セッションが閉じたか。lastSessionState 1(未完了)/2(予約・損傷) の間はまだ。 */
+    /** 会话是否已关闭。lastSessionState 为 1（未完成）/2（预约/损伤）期间尚未关闭。 */
     private fun waitSessionSettled(isDvd: Boolean, check: () -> Unit, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastState = -1
@@ -932,6 +1217,6 @@ class DataBurner(
                 throw e
             }
         }
-        throw IOException("ドライブが書き込み後に応答しません", last)
+        throw IOException("drive did not respond after writing", last)
     }
 }

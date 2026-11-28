@@ -7,8 +7,8 @@ import java.io.IOException
 import java.io.OutputStream
 
 /**
- * 既存セッションのファイルを読み出してストリームへコピーする。
- * extent は前のセッションの絶対 LBA、size はそのまま使う。
+ * 读取既有会话中的文件并复制到流。
+ * extent 是前一个会话的绝对 LBA，size 按原样使用。
  */
 class DataReader(private val device: SectorReader) {
     private val block = 2048
@@ -21,7 +21,7 @@ class DataReader(private val device: SectorReader) {
         if (embedded != null) {
             val n = minOf(file.size, embedded.size.toLong()).toInt()
             out.write(embedded, 0, n)
-            if (n.toLong() < file.size) throw EOFException("${file.name}: 埋め込みデータが足りません")
+            if (n.toLong() < file.size) throw EOFException("${file.name}: embedded data is truncated")
             onProgress(1f)
             return
         }
@@ -45,7 +45,7 @@ class DataReader(private val device: SectorReader) {
         }
     }
 
-    /** UDF の断片化ファイル。extent ごとに読む */
+    /** UDF 的分片文件，按 extent 逐段读取 */
     private fun copySegments(
         file: IsoFile,
         segments: List<FileExtent>,
@@ -96,6 +96,6 @@ class DataReader(private val device: SectorReader) {
                 }
             }
         }
-        if (left > 0) throw EOFException("${file.name}: 記録された範囲が足りません")
+        if (left > 0) throw EOFException("${file.name}: recorded range is shorter than expected")
     }
 }

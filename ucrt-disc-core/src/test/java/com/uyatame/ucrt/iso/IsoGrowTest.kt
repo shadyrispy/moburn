@@ -9,8 +9,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * DVD-RW restricted overwrite の「その場で育てる」追記。
- * 旧ファイルの実データを書き直さず、新しいセッションの巻描述符だけを先頭へ移す。
+ * DVD-RW restricted overwrite 的「原地生长」式追加。
+ * 不重写旧文件的实际数据，只把新会话的卷描述符移到最前面。
  */
 class IsoGrowTest {
     @get:Rule
@@ -31,7 +31,7 @@ class IsoGrowTest {
     fun growsDiscInPlaceAndKeepsOldFiles() {
         val file = tmp.newFile("rw.iso")
         SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->
-            // 1 回目: 32 KiB パケットで old.txt を書く
+            // 第 1 次: 以 32 KiB 包写入 old.txt
             val first = IsoDir("").add(
                 IsoFile("old.txt", 1_700_000_000, 11, BytesIsoSource(bytes("old-content"))),
             )
@@ -39,10 +39,10 @@ class IsoGrowTest {
             IsoWriter.write(layout1, dev)
             val oldBefore = file(IsoReader.read(dev, 0), "old.txt").extent
             val end = IsoReader.volumeSectors(dev, 0)
-            assertTrue("ボリュームサイズが読めません", end > 0)
-            assertEquals("ボリュームサイズが 32 KiB 境界ではありません", 0, end % 16)
+            assertTrue("卷大小无法读取", end > 0)
+            assertEquals("卷大小未对齐 32 KiB 边界", 0, end % 16)
 
-            // 2 回目: 既存を読んで new.txt を足し、ボリュームの後ろに書く
+            // 第 2 次: 读取现有内容并加入 new.txt，写到卷的后面
             val existing = IsoReader.read(dev, 0)
             val added = IsoDir("").add(
                 IsoFile("new.txt", 1_700_000_001, 8, BytesIsoSource(bytes("new-data"))),
@@ -57,12 +57,12 @@ class IsoGrowTest {
             IsoWriter.write(layout2, dev)
             IsoWriter.copyVolumeDescriptors(dev, start)
 
-            // 先頭の PVD から、旧ファイルと新ファイルの両方が見える
+            // 从开头的 PVD 中应能同时看到旧文件和新文件
             val after = IsoReader.read(dev, 0)
             assertEquals(setOf("old.txt", "new.txt"), after.children.map { it.name }.toSet())
             assertEquals("old-content", String(read(dev, file(after, "old.txt"))))
             assertEquals("new-data", String(read(dev, file(after, "new.txt"))))
-            assertEquals("旧ファイルの位置が変わっています", oldBefore, file(after, "old.txt").extent)
+            assertEquals("旧文件的位置发生了变化", oldBefore, file(after, "old.txt").extent)
         }
     }
 }

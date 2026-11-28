@@ -8,21 +8,21 @@ import java.io.IOException
 import java.nio.charset.Charset
 
 /**
- * UDF (Universal Disk Format) の読み取り。
+ * UDF (Universal Disk Format) 的读取。
  *
- * Windows の「Live File System」や macOS が作った UDF のみの盤を、
- * ISO9660 と同じ [IsoDir]/[IsoFile] の形で返す。読み取り専用。
+ * 把 Windows「Live File System」或 macOS 生成的纯 UDF 盘，
+ * 以与 ISO9660 相同的 [IsoDir]/[IsoFile] 形式返回。只读。
  *
- * 対応:
- * - UDF 1.02 / 1.50 / 2.00 / 2.01 の Physical Partition
- * - UDF 2.00/2.01 の Virtual Partition (VAT)
- * - UDF 2.50/2.60 の Metadata Partition
+ * 支持:
+ * - UDF 1.02 / 1.50 / 2.00 / 2.01 的 Physical Partition
+ * - UDF 2.00/2.01 的 Virtual Partition (VAT)
+ * - UDF 2.50/2.60 的 Metadata Partition
  * - short_ad / long_ad / extended_ad / embedded data
- * - 断片化したファイル (複数 extent)
+ * - 碎片化的文件（多个 extent）
  *
- * 未対応:
+ * 不支持:
  * - UDF 1.50 旧式 VAT
- * - 暗号化・圧縮・symlink の解決
+ * - 加密、压缩、symlink 的解析
  */
 object UdfReader {
     private const val SECTOR = 2048
@@ -45,7 +45,7 @@ object UdfReader {
         class Metadata(val file: MetadataFile) : BlockMap()
     }
 
-    /** UDF 2.50/2.60 の Metadata Partition の中身(メタデータファイル) */
+    /** UDF 2.50/2.60 Metadata Partition 的内容（元数据文件） */
     private class MetadataFile(
         val extents: List<FileExtent>,
         val size: Long,
@@ -54,7 +54,7 @@ object UdfReader {
     ) {
         fun read(offset: Long, length: Int): ByteArray {
             if (offset < 0 || offset + length > size) {
-                throw IOException("UDF: metadata の読み取り位置が範囲外です ($offset+$length > $size)")
+                throw IOException("UDF: metadata read position out of range ($offset+$length > $size)")
             }
             if (embedded != null) {
                 return embedded.copyOfRange(offset.toInt(), (offset + length).toInt())
@@ -79,15 +79,15 @@ object UdfReader {
                 done += n
                 off += n
             }
-            if (done < length) throw IOException("UDF: metadata のデータが不足しています")
+            if (done < length) throw IOException("UDF: metadata data is incomplete")
             return out
         }
     }
 
     private class Icb(
-        /** 物理 LBA(VAT を探すとき用)。metadata 内なら -1 */
+        /** 物理 LBA（查找 VAT 时用）。metadata 内则为 -1 */
         val lba: Long,
-        /** 訪問済み判定用の (partition, block) キー */
+        /** 用于已访问判定的 (partition, block) 键 */
         val key: Long,
         val partition: Int,
         val block: Long,
@@ -97,7 +97,7 @@ object UdfReader {
         val allocationDescriptors: ByteArray,
     )
 
-    /** 16 バイトの long_ad */
+    /** 16 字节的 long_ad */
     private class LongAd(val length: Long, val block: Long, val partition: Int)
 
     private class Context(
@@ -108,32 +108,32 @@ object UdfReader {
     ) {
         fun resolve(partition: Int, block: Long): Long {
             val map = maps[partition]
-                ?: throw IOException("UDF: パーティション $partition のマップがありません")
+                ?: throw IOException("UDF: no map for partition $partition")
             return when (map) {
                 is BlockMap.Physical -> {
                     if (block < 0 || block >= map.length) {
-                        throw IOException("UDF: ブロック $block がパーティションの範囲外です")
+                        throw IOException("UDF: block $block is outside the partition")
                     }
                     map.start + block
                 }
                 is BlockMap.Virtual -> {
                     if (block < 0 || block >= map.length || block >= map.vat.size) {
-                        throw IOException("UDF: 仮想ブロック $block が範囲外です")
+                        throw IOException("UDF: virtual block $block is out of range")
                     }
                     val physical = map.vat[block.toInt()]
                     if (physical == 0xFFFF_FFFFL) {
-                        throw IOException("UDF: 仮想ブロック $block は未割り当てです")
+                        throw IOException("UDF: virtual block $block is unallocated")
                     }
                     map.start + physical
                 }
-                is BlockMap.Metadata -> throw IOException("UDF: metadata は LBA では表せません")
+                is BlockMap.Metadata -> throw IOException("UDF: metadata cannot be represented as an LBA")
             }
         }
 
         fun readBytes(partition: Int, block: Long, length: Int): ByteArray {
             if (length <= 0) return ByteArray(0)
             val map = maps[partition]
-                ?: throw IOException("UDF: パーティション $partition のマップがありません")
+                ?: throw IOException("UDF: no map for partition $partition")
             return when (map) {
                 is BlockMap.Physical, is BlockMap.Virtual -> {
                     val lba = resolve(partition, block)
@@ -149,7 +149,7 @@ object UdfReader {
 
     fun isUdf(device: SectorReader): Boolean = version(device) != null
 
-    /** ボリューム認識列から UDF の版を返す。UDF でなければ null */
+    /** 从卷识别序列返回 UDF 的版本。不是 UDF 则返回 null */
     fun version(device: SectorReader): String? {
         val data = runCatching { device.read(16, 32) }.getOrNull() ?: return null
         var nsr: String? = null
@@ -159,7 +159,7 @@ object UdfReader {
             when (String(data, off + 1, 5, ASCII)) {
                 "BEA01", "TEA01" -> Unit
                 "NSR02" -> nsr = "1.02/1.50"
-                "NSR03" -> nsr = "2.00 以降"
+                "NSR03" -> nsr = "2.00+"
                 "CD001", "CDW02", "BOOT2" -> Unit
                 else -> if (i > 0) break
             }
@@ -168,8 +168,8 @@ object UdfReader {
     }
 
     /**
-     * 表示用の UDF 版 (例: "2.01")。VRS だけでは 1.02/1.50 や 2.00 以降しか
-     * 分からないので、LVD の Domain Identifier の UDF Revision を見る。
+     * 用于显示的 UDF 版本（例: "2.01"）。仅凭 VRS 只能分辨 1.02/1.50 或 2.00 以上，
+     * 所以要看 LVD 的 Domain Identifier 中的 UDF Revision。
      */
     fun detect(device: SectorReader, capacitySectors: Long): String? {
         val nsr = version(device) ?: return null
@@ -186,8 +186,8 @@ object UdfReader {
     }
 
     /**
-     * UDF のツリーを読む。[lastRecordedLba] は VAT を探す手がかり
-     * (書込み済みの最後のブロック)。0 以下なら容量の末尾から探す。
+     * 读取 UDF 的目录树。[lastRecordedLba] 是查找 VAT 的线索
+     * （已写入的最后一个块）。0 以下时从容量末尾开始查找。
      */
     fun read(
         device: SectorReader,
@@ -196,19 +196,19 @@ object UdfReader {
         logger: (String) -> Unit = {},
         warnings: MutableList<String> = ArrayList(),
     ): IsoDir {
-        require(device.blockSize == SECTOR) { "UDF の読み込みは 2048 バイトセクターが必要です" }
-        if (capacitySectors <= 0) throw IOException("UDF: 盤の容量が分かりません")
+        require(device.blockSize == SECTOR) { "UDF reading requires 2048-byte sectors" }
+        if (capacitySectors <= 0) throw IOException("UDF: disc capacity is unknown")
 
         val avdp = findAvdp(device, capacitySectors)
         val (partitionDescriptors, lvd) = readVolumeDescriptors(device, avdp)
-        if (lvd == null) throw IOException("UDF: Logical Volume Descriptor がありません")
+        if (lvd == null) throw IOException("UDF: Logical Volume Descriptor not found")
 
         val partitions = partitionDescriptors.associateBy { it.number }
         val maps = parsePartitionMaps(device, lvd, partitions)
-        if (maps.isEmpty()) throw IOException("UDF: パーティションマップがありません")
+        if (maps.isEmpty()) throw IOException("UDF: partition map not found")
 
         var ctx = Context(device, capacitySectors, partitions, maps)
-        // Virtual Partition があれば VAT を読む
+        // 存在 Virtual Partition 时读取 VAT
         val virtualMap = maps.values.filterIsInstance<BlockMap.Virtual>().firstOrNull()
         if (virtualMap != null) {
             val vatPartition = partitions[virtualMap.partitionNumber]
@@ -223,7 +223,7 @@ object UdfReader {
         val fsdAd = longAd(lvd, 248)
         val fsd = ctx.readSector(fsdAd.partition, fsdAd.block)
         if (tagId(fsd) != 256) {
-            throw IOException("UDF: File Set Descriptor がありません (tag=${tagId(fsd)}, part=${fsdAd.partition}, block=${fsdAd.block})")
+            throw IOException("UDF: File Set Descriptor not found (tag=${tagId(fsd)}, part=${fsdAd.partition}, block=${fsdAd.block})")
         }
         val rootAd = longAd(fsd, 400)
         val rootIcb = readIcb(ctx, rootAd.partition, rootAd.block)
@@ -251,7 +251,7 @@ object UdfReader {
             if (len <= 0 || loc <= 0 || loc >= capacity) continue
             return Avdp(loc, len)
         }
-        throw IOException("UDF: Anchor Volume Descriptor Pointer が見つかりません")
+        throw IOException("UDF: Anchor Volume Descriptor Pointer not found")
     }
 
     private fun readVolumeDescriptors(
@@ -288,12 +288,12 @@ object UdfReader {
     ): Map<Int, BlockMap> {
         val blockSize = u32(lvd, 212)
         if (blockSize != SECTOR.toLong()) {
-            throw IOException("UDF: 論理ブロックサイズ $blockSize には未対応です")
+            throw IOException("UDF: logical block size $blockSize is not supported")
         }
         val mapLen = u32(lvd, 264).toInt()
         val mapCount = u32(lvd, 268).toInt()
         if (mapLen <= 0 || mapLen > 4096 || mapCount <= 0 || mapCount > 64) {
-            throw IOException("UDF: パーティションマップが不正です (len=$mapLen count=$mapCount)")
+            throw IOException("UDF: invalid partition map (len=$mapLen count=$mapCount)")
         }
         val maps = LinkedHashMap<Int, BlockMap>()
         var off = 440
@@ -304,29 +304,29 @@ object UdfReader {
             if (len < 2 || off + len > lvd.size) break
             when (type) {
                 1 -> {
-                    if (len < 6) throw IOException("UDF: Type 1 パーティションマップが短すぎます ($len)")
+                    if (len < 6) throw IOException("UDF: Type 1 partition map is too short ($len)")
                     val pnum = u16(lvd, off + 4)
                     val p = partitions[pnum]
-                        ?: throw IOException("UDF: パーティション $pnum がありません")
+                        ?: throw IOException("UDF: partition $pnum not found")
                     maps[index] = BlockMap.Physical(p.start, p.length)
                 }
                 2 -> {
-                    if (len < 64) throw IOException("UDF: Type 2 パーティションマップが短すぎます ($len)")
+                    if (len < 64) throw IOException("UDF: Type 2 partition map is too short ($len)")
                     val ident = String(lvd, off + 4, 32, ASCII).trimEnd('\u0000', ' ')
                     val pnum = u16(lvd, off + 38)
                     val p = partitions[pnum]
-                        ?: throw IOException("UDF: パーティション $pnum がありません")
+                        ?: throw IOException("UDF: partition $pnum not found")
                     if ("Virtual Partition" in ident) {
-                        // VAT は後で読む。ここでは場所だけ覚えておく
+                        // VAT 之后读取。这里只记住位置
                         maps[index] = BlockMap.Virtual(p.start, p.length, pnum, LongArray(0))
                     } else if ("Metadata Partition" in ident) {
                         val location = u32(lvd, off + 40)
                         maps[index] = BlockMap.Metadata(readMetadataFile(device, p, location, partitions))
                     } else {
-                        throw IOException("UDF: 未対応の仮想パーティション ($ident)")
+                        throw IOException("UDF: unsupported virtual partition ($ident)")
                     }
                 }
-                else -> throw IOException("UDF: 未対応のパーティションマップ type=$type")
+                else -> throw IOException("UDF: unsupported partition map type=$type")
             }
             off += len
             index++
@@ -348,16 +348,16 @@ object UdfReader {
         }
         val raw = parseRawExtents(icb) { part, block, length ->
             val p = partitions[part]
-                ?: throw IOException("UDF: metadata ファイルのパーティション $part がありません")
+                ?: throw IOException("UDF: partition $part for metadata file not found")
             if (block < 0 || block >= p.length) {
-                throw IOException("UDF: metadata ファイルのブロック $block が範囲外です")
+                throw IOException("UDF: metadata file block $block is out of range")
             }
             val start = p.start + block
             device.read(start, (length + SECTOR - 1) / SECTOR).copyOf(length)
         }
         val extents = raw.map {
             val p = partitions[it.partition]
-                ?: throw IOException("UDF: metadata ファイルのパーティション ${it.partition} がありません")
+                ?: throw IOException("UDF: partition ${it.partition} for metadata file not found")
             FileExtent(p.start + it.block, it.length, it.zeroFill)
         }
         return MetadataFile(extents, icb.infoLength, device)
@@ -373,16 +373,16 @@ object UdfReader {
         partitions: Map<Int, Partition>,
         logger: (String) -> Unit,
     ): LongArray {
-        // VAT inode は「書き込み済みの最後」または「パーティションの最後」に置かれる。
-        // パーティションの終端がディスク容量より手前だと、capacity-1 から 4096 セクター
-        // さかのぼるだけでは見つからないことがある。
+        // VAT inode 位于「已写入的最后」或「分区的最后」。
+        // 若分区末端在磁盘容量之前，只从 capacity-1 向前回溯 4096 个扇区
+        // 有时会找不到。
         val starts = LinkedHashSet<Long>()
         if (lastRecordedLba in 0 until capacity) starts += lastRecordedLba
         if (vatPartition != null && vatPartition.length > 0) {
             val end = (vatPartition.start + vatPartition.length - 1).coerceIn(0, capacity - 1)
             starts += end
         }
-        // リードアウトの直後を読むと失敗するドライブがある。少し手前を先に試す。
+        // 有些驱动器读取读出区（lead-out）之后会失败。先试着读稍靠前的位置。
         starts += (capacity - 1 - 512).coerceAtLeast(0)
         starts += capacity - 1
         starts += (capacity - 1 - 2048).coerceAtLeast(0)
@@ -401,23 +401,23 @@ object UdfReader {
         }
         if (icb == null) {
             throw IOException(
-                "UDF: VAT (Virtual Allocation Table) が見つかりません " +
+                "UDF: VAT (Virtual Allocation Table) not found " +
                     "(last=$lastRecordedLba capacity=$capacity; $diagnostics)",
             )
         }
         val data = readIcbDataRaw(icb) { partition, block, length ->
             val p = partitions[partition]
-                ?: throw IOException("UDF: VAT のパーティション $partition がありません")
+                ?: throw IOException("UDF: partition $partition for VAT not found")
             if (block < 0 || block >= p.length) {
-                throw IOException("UDF: VAT のブロック $block がパーティションの範囲外です")
+                throw IOException("UDF: VAT block $block is outside the partition")
             }
             val lba = p.start + block
             device.read(lba, (length + SECTOR - 1) / SECTOR).copyOf(length)
         }
-        if (data.size < 2) throw IOException("UDF: VAT が短すぎます")
+        if (data.size < 2) throw IOException("UDF: VAT is too short")
         val headerLen = u16(data, 0).toInt()
         if (headerLen < 0 || headerLen >= data.size) {
-            throw IOException("UDF: VAT のヘッダー長が不正です ($headerLen)")
+            throw IOException("UDF: invalid VAT header length ($headerLen)")
         }
         val count = (data.size - headerLen) / 4
         val vat = LongArray(count)
@@ -455,7 +455,7 @@ object UdfReader {
                     diagnostics.append(summary).append("; ")
                     return null
                 }
-                // リードアウトなど読めない末尾を 1 セクターずつ避ける
+                // 逐个扇区避开读出区等读不了的末尾
                 if (count > 1) {
                     end = base - 1
                     scanned += 1
@@ -506,7 +506,7 @@ object UdfReader {
     private fun icbFields(first: ByteArray, off: Int): IcbFields {
         val tag = u16(first, off)
         if (tag != 261 && tag != 266) {
-            throw IOException("UDF: ICB のタグが不正です (tag=$tag)")
+            throw IOException("UDF: invalid ICB tag (tag=$tag)")
         }
         val fileType = first[off + 16 + 11].toInt() and 0xFF
         val allocType = u16(first, off + 16 + 18) and 0x03
@@ -515,7 +515,7 @@ object UdfReader {
         val adLen = if (tag == 266) u32(first, off + 212) else u32(first, off + 172)
         val adOff = (if (tag == 266) 216 else 176) + ea
         if (ea > MAX_AD_BYTES || adLen > MAX_AD_BYTES || adOff > MAX_AD_BYTES) {
-            throw IOException("UDF: ICB の属性/AD が大きすぎます (ea=$ea ad=$adLen)")
+            throw IOException("UDF: ICB attributes/AD too large (ea=$ea ad=$adLen)")
         }
         return IcbFields(fileType, infoLength, allocType, ea, adLen, adOff)
     }
@@ -535,7 +535,7 @@ object UdfReader {
         return Icb(lba, key, partition, block, f.fileType, f.infoLength, f.allocationType, ad)
     }
 
-    /** VAT 探索のように、あらかじめ読んだチャンクから ICB を作る */
+    /** 像 VAT 探索那样，从预先读好的块构造 ICB */
     private fun parseIcbChunk(
         first: ByteArray,
         off: Int,
@@ -564,7 +564,7 @@ object UdfReader {
         readBytes: (Int, Long, Int) -> ByteArray,
     ): ByteArray {
         if (icb.infoLength > MAX_DIR_BYTES) {
-            throw IOException("UDF: メタデータが大きすぎます (${icb.infoLength} bytes)")
+            throw IOException("UDF: metadata too large (${icb.infoLength} bytes)")
         }
         val size = icb.infoLength.toInt()
         if (icb.allocationType == 3) {
@@ -582,7 +582,7 @@ object UdfReader {
             }
             pos += n
         }
-        if (pos < size) throw IOException("UDF: データが不足しています (${icb.block}, $pos/$size)")
+        if (pos < size) throw IOException("UDF: data is incomplete (${icb.block}, $pos/$size)")
         return out
     }
 
@@ -603,7 +603,7 @@ object UdfReader {
                 0 -> 8
                 1 -> 16
                 2 -> 20
-                else -> throw IOException("UDF: 未対応の AD 形式 ${icb.allocationType}")
+                else -> throw IOException("UDF: unsupported AD format ${icb.allocationType}")
             }
             if (pos + size > ad.size) break
             if (len <= 0) {
@@ -627,7 +627,7 @@ object UdfReader {
                 }
             }
             if (flags == 3) {
-                if (len > MAX_AD_BYTES) throw IOException("UDF: AD の継続が大きすぎます")
+                if (len > MAX_AD_BYTES) throw IOException("UDF: AD continuation too large")
                 ad = readBytes(partition, block, len.toInt())
                 pos = 0
                 continue
@@ -644,7 +644,7 @@ object UdfReader {
             when (ctx.maps[it.partition]) {
                 is BlockMap.Physical, is BlockMap.Virtual ->
                     FileExtent(ctx.resolve(it.partition, it.block), it.length, it.zeroFill)
-                else -> throw IOException("UDF: metadata パーティション内のファイルデータには未対応です")
+                else -> throw IOException("UDF: file data inside metadata partition is not supported")
             }
         }
     }
@@ -748,12 +748,12 @@ object UdfReader {
 
     private fun readSector(device: SectorReader, lba: Long): ByteArray {
         val d = device.read(lba, 1)
-        if (d.size < SECTOR) throw IOException("UDF: セクター $lba の読み取りが短いです")
+        if (d.size < SECTOR) throw IOException("UDF: short read of sector $lba")
         return d
     }
 
     private fun longAd(d: ByteArray, off: Int): LongAd {
-        if (off + 16 > d.size) throw IOException("UDF: long_ad が範囲外です")
+        if (off + 16 > d.size) throw IOException("UDF: long_ad out of range")
         return LongAd(u32(d, off), u32(d, off + 4), u16(d, off + 8))
     }
 
@@ -761,12 +761,12 @@ object UdfReader {
     private fun tagId(d: ByteArray, off: Int): Int = u16(d, off)
 
     private fun u16(d: ByteArray, off: Int): Int {
-        if (off + 2 > d.size) throw IOException("UDF: 読み取り位置が範囲外です")
+        if (off + 2 > d.size) throw IOException("UDF: read position out of range")
         return (d[off].toInt() and 0xFF) or ((d[off + 1].toInt() and 0xFF) shl 8)
     }
 
     private fun u32(d: ByteArray, off: Int): Long {
-        if (off + 4 > d.size) throw IOException("UDF: 読み取り位置が範囲外です")
+        if (off + 4 > d.size) throw IOException("UDF: read position out of range")
         return (d[off].toLong() and 0xFF) or
             ((d[off + 1].toLong() and 0xFF) shl 8) or
             ((d[off + 2].toLong() and 0xFF) shl 16) or
@@ -774,7 +774,7 @@ object UdfReader {
     }
 
     private fun u64(d: ByteArray, off: Int): Long {
-        if (off + 8 > d.size) throw IOException("UDF: 読み取り位置が範囲外です")
+        if (off + 8 > d.size) throw IOException("UDF: read position out of range")
         var v = 0L
         for (i in 7 downTo 0) v = (v shl 8) or (d[off + i].toLong() and 0xFF)
         return v

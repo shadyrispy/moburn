@@ -4,25 +4,25 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * データ光盘の読み書き先。実機では USB 光ドライブ、テストではファイル上の擬似ディスク。
- * 書き込みは 2048 バイトのデータセクター単位で行う(音声 CD の 2352 バイトとは別)。
+ * 数据光盘的读写目标。真机上为 USB 光驱，测试中为文件上的伪磁盘。
+ * 写入以 2048 字节的数据扇区为单位（与音频 CD 的 2352 字节不同）。
  */
 interface SectorReader {
     val blockSize: Int
-    /** lba から count ブロック読む。足りない部分は 0 で埋める */
+    /** 从 lba 读取 count 个块，不足的部分以 0 填充 */
     fun read(lba: Long, count: Int): ByteArray
 }
 
 interface SectorDevice : SectorReader {
     val capacitySectors: Long
-    /** data の off から count ブロック書く。範囲外は例外 */
+    /** 从 data 的 off 起写入 count 个块，超出范围则抛出异常 */
     fun write(lba: Long, data: ByteArray, off: Int = 0, count: Int = data.size / blockSize)
     fun sync()
 }
 
 /**
- * テスト用の擬似ディスク。実体はスパースファイルなので、DVD 相当の容量でもメモリを使わない。
- * 容量とブロックサイズだけを持ち、範囲外の読み書きを検出する。
+ * 测试用的伪磁盘。实体是稀疏文件，因此即使容量相当于 DVD 也不会占用内存。
+ * 只持有容量和块大小，检测超出范围的读写。
  */
 class SparseDiscDevice(
     file: File,
@@ -35,7 +35,7 @@ class SparseDiscDevice(
         require(blockSize in setOf(2048, 2352)) { "unsupported block size: $blockSize" }
         require(capacitySectors > 0)
         if (raf.length() < capacitySectors * blockSize) {
-            // スパースファイルとして伸ばす(実ディスク容量は消費しない)
+            // 以稀疏文件方式扩展（不消耗实际磁盘空间）
             raf.setLength(capacitySectors * blockSize)
         }
     }

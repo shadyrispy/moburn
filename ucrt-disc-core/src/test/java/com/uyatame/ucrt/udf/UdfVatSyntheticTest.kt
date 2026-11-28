@@ -8,8 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * UDF 2.00/2.01 の VAT (Virtual Allocation Table) を、最小構成の疑似イメージで確認する。
- * 実機の Windows Live File System の代わりに、構造だけを組み立てている。
+ * 用最简结构的合成镜像验证 UDF 2.00/2.01 的 VAT (Virtual Allocation Table)。
+ * 代替真机上的 Windows Live File System，只搭建结构本身。
  */
 class UdfVatSyntheticTest {
     private val sectors = 1024

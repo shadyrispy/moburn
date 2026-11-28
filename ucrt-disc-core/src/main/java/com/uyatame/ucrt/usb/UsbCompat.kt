@@ -7,14 +7,14 @@ import android.hardware.usb.UsbInterface
 import android.os.Build
 
 /**
- * USB の API の版による違い(Android 4.0〜4.2 で使えないものを避ける)。app と legacy で共通
+ * USB API 的版本差异（避开 Android 4.0～4.2 上不可用的接口）。app 与 legacy 共用
  */
 object UsbCompat {
     private var tmp = ByteArray(0)
 
     /**
-     * buf の off から len バイトを送る・受け取る。途中の位置を指定する bulkTransfer は Android 4.3 から
-     * (それより前は、一時の場所を使って写す)
+     * 从 buf 的 off 处开始发送/接收 len 字节。支持指定中间偏移的 bulkTransfer 从 Android 4.3 起可用
+     * （更早的版本需要借助临时缓冲区拷贝）
      */
     fun bulk(c: UsbDeviceConnection, ep: UsbEndpoint, buf: ByteArray, off: Int, len: Int, timeout: Int): Int {
         if (off == 0) return c.bulkTransfer(ep, buf, len, timeout)
@@ -37,12 +37,12 @@ object UsbCompat {
     }
 }
 
-/** Android 4.3 からの USB の API */
+/** Android 4.3 起提供的 USB API */
 object Usb18 {
     fun bulk(c: UsbDeviceConnection, ep: UsbEndpoint, buf: ByteArray, off: Int, len: Int, timeout: Int): Int = c.bulkTransfer(ep, buf, off, len, timeout)
 }
 
-/** Android 5.0 からの USB の API */
+/** Android 5.0 起提供的 USB API */
 object Usb21 {
     fun product(d: UsbDevice): String? = d.productName
     fun manufacturer(d: UsbDevice): String? = d.manufacturerName

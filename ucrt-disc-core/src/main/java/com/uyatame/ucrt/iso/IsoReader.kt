@@ -6,18 +6,18 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * 既存セッションの ISO9660 を読み、論理ツリー(古いファイルは extent 付き)を返す。
- * マルチセッションの追加刻録で、前のセッションのファイル位置を知るために使う。
+ * 读取既有会话的 ISO9660，返回逻辑树（旧文件带 extent）。
+ * 用于多会话追加刻录时了解前一个会话的文件位置。
  *
- * PVD の Rock Ridge 名を優先し、Rock Ridge が無ければ Joliet、それも無ければ ISO 名を使う。
+ * 优先使用 PVD 的 Rock Ridge 名，没有 Rock Ridge 时用 Joliet，再没有则用 ISO 名。
  */
 object IsoReader {
     private const val SECTOR = 2048
     private const val MAX_DEPTH = 64
 
     /**
-     * PVD の「ボリュームサイズ」(ブロック数)。追記位置を決めるときに使う。
-     * 読めない・ISO9660 でないときは 0。
+     * PVD 的「卷大小」（块数）。用于决定追加写入位置。
+     * 无法读取或不是 ISO9660 时为 0。
      */
     fun volumeSectors(device: SectorReader, sessionStart: Long = 0): Long {
         if (device.blockSize != SECTOR) return 0
@@ -28,13 +28,13 @@ object IsoReader {
     }
 
     fun read(device: SectorReader, sessionStart: Long): IsoDir {
-        require(device.blockSize == SECTOR) { "ISO の読み込みは 2048 バイトセクターが必要です" }
+        require(device.blockSize == SECTOR) { "reading ISO requires 2048-byte sectors" }
         var pvd: ByteArray? = null
         var svd: ByteArray? = null
         for (i in 0 until 32) {
             val d = device.read(sessionStart + 16 + i, 1)
             if (String(d, 1, 5, Charsets.US_ASCII) != "CD001") {
-                // 起動レコード(El Torito など)が先にあってもよいので、続きを探す
+                // 前面也可以存在引导记录（如 El Torito），因此继续向后查找
                 continue
             }
             when (d[0].toInt() and 0xFF) {
@@ -43,12 +43,12 @@ object IsoReader {
                 255 -> break
             }
         }
-        val primary = pvd ?: throw IOException("ISO9660 の PVD がありません")
+        val primary = pvd ?: throw IOException("ISO9660 PVD not found")
         val rootRec = 156
         val rootExtent = le32(primary, rootRec + 2)
         val rootSize = le32(primary, rootRec + 10)
 
-        // Rock Ridge の SP があるかをルートディレクトリの "." で確認する
+        // 通过根目录的 "." 确认是否存在 Rock Ridge 的 SP
         val rootSector = readDirSector(device, rootExtent)
         val suspSkip = suspStartSkip(rootSector)
 
@@ -72,8 +72,8 @@ object IsoReader {
         visited: MutableSet<Long>,
         suspSkip: Int,
     ): IsoDir {
-        if (depth > MAX_DEPTH) throw IOException("ディレクトリが深すぎます")
-        if (!visited.add(rootExtent)) throw IOException("ディレクトリが循環しています: LBA $rootExtent")
+        if (depth > MAX_DEPTH) throw IOException("directory is too deep")
+        if (!visited.add(rootExtent)) throw IOException("directory is cyclic: LBA $rootExtent")
         val root = IsoDir("", modifiedOf(device, rootExtent))
         root.extent = rootExtent
         parseDir(device, root, rootExtent, rootSize, joliet, depth, visited, suspSkip)
@@ -91,7 +91,7 @@ object IsoReader {
         suspSkip: Int,
     ) {
         val sectors = if (size <= 0) 1 else (size + SECTOR - 1) / SECTOR
-        if (sectors > 1_000_000) throw IOException("ディレクトリが大きすぎます: $size")
+        if (sectors > 1_000_000) throw IOException("directory is too large: $size")
         val data = device.read(extent, sectors.toInt())
         var off = 0
         var rrName: String? = null
@@ -99,20 +99,20 @@ object IsoReader {
         while (off + 33 <= data.size) {
             val len = data[off].toInt() and 0xFF
             if (len == 0) {
-                // 残りは 0 埋め。次のセクターへ
+                // 剩余部分是 0 填充。跳到下一个扇区
                 off = ((off / SECTOR) + 1) * SECTOR
                 continue
             }
             if (off + len > data.size || len < 34) {
-                if (len == 0) break else throw IOException("壊れたディレクトリレコード: len=$len")
+                if (len == 0) break else throw IOException("corrupt directory record: len=$len")
             }
             val xar = data[off + 1].toInt() and 0xFF
-            if (xar != 0) throw IOException("拡張属性レコード付きの項目はまだ対応していません")
+            if (xar != 0) throw IOException("entries with extended attribute records are not supported yet")
             val ext = le32(data, off + 2)
             val sz = le32(data, off + 10)
             val flags = data[off + 25].toInt() and 0xFF
             val nameLen = data[off + 32].toInt() and 0xFF
-            if (33 + nameLen > len) throw IOException("壊れたファイル名: len=$len nameLen=$nameLen")
+            if (33 + nameLen > len) throw IOException("corrupt file name: len=$len nameLen=$nameLen")
             val nameBytes = data.copyOfRange(off + 33, off + 33 + nameLen)
             val isoTime = decodeIso7(data, off + 18)
             val isDot = nameLen == 1 && (nameBytes[0].toInt() and 0xFF) == 0
@@ -139,7 +139,7 @@ object IsoReader {
             }
 
             if (isDot) {
-                // ルートの "." には SP が入っている。名前は使わない
+                // 根目录的 "." 中含有 SP。不使用其名称
                 if (tf != null) mtime = tf!! else if (isoTime != Long.MIN_VALUE) mtime = isoTime
                 if (nm != null) rrName = nm
             } else if (!isDotDot) {
@@ -150,13 +150,13 @@ object IsoReader {
                 }
                 if (name.isNotEmpty()) {
                     if ((flags and 0x80) != 0) {
-                        throw IOException("4GB を超える複数 extent のファイルにはまだ対応していません: $name")
+                        throw IOException("files over 4GB with multiple extents are not supported yet: $name")
                     }
                     val mod = tf ?: isoTime.takeIf { it != Long.MIN_VALUE } ?: mtime
                     if ((flags and 0x02) != 0) {
                         val child = IsoDir(name, mod)
                         child.extent = ext
-                        // 既存ディレクトリは新しいセッションで作り直す
+                        // 既有目录在新会话中重建
                         child.isNew = true
                         dir.add(child)
                         if (ext > 0 && visited.add(ext)) {
@@ -182,7 +182,7 @@ object IsoReader {
         depth: Int = 0,
         onEntry: (String?, Long?) -> Unit,
     ) {
-        if (depth > 4) throw IOException("SUSP の継続が深すぎます")
+        if (depth > 4) throw IOException("SUSP continuation is too deep")
         var p = start
         val nm = StringBuilder()
         var nmFlags = 0
@@ -218,29 +218,29 @@ object IsoReader {
                 }
                 "SP" -> Unit
                 "CE" -> {
-                    // SUSP 1.12 の CE は 28 バイト。ブロック番号・位置・長さは
-                    // それぞれ 8 バイトの both-endian (先に小端、次に大端) で並ぶ。
-                    // 4 バイトと誤解すると、他のツールが付けた Rock Ridge を読めない。
-                    if (len < 28) throw IOException("SUSP CE の長さが不正です($len)")
+                    // SUSP 1.12 的 CE 是 28 字节。块号、位置、长度
+                    // 各以 8 字节的 both-endian（先小端、后大端）排列。
+                    // 若误解为 4 字节，就读不了其他工具附加的 Rock Ridge。
+                    if (len < 28) throw IOException("invalid SUSP CE length ($len)")
                     val block = le32(data, p + 4)
                     val offset = le32(data, p + 12).toInt()
                     val n = le32(data, p + 20).toInt()
                     if (block <= 0 || offset !in 0 until SECTOR || n <= 0 || n > 65535) {
-                        throw IOException("SUSP CE の範囲が不正です(block=$block offset=$offset len=$n)")
+                        throw IOException("invalid SUSP CE range (block=$block offset=$offset len=$n)")
                     }
                     val cont = readCont(block, offset, n)
                     parseSusp(cont, 0, cont.size, readCont, depth + 1, onEntry)
                 }
-                "SL", "CL", "PL", "RE" -> throw IOException("Rock Ridge の $sig はまだ対応していません")
+                "SL", "CL", "PL", "RE" -> throw IOException("Rock Ridge $sig is not supported yet")
             }
             p += len
         }
         if (nm.isNotEmpty()) onEntry(nm.toString(), null)
     }
 
-    /** ルート "." の SP の LEN_SKP。Rock Ridge が無ければ null */
+    /** 根目录 "." 的 SP 的 LEN_SKP。没有 Rock Ridge 时为 null */
     private fun suspStartSkip(data: ByteArray): Int? {
-        // ルート "." のレコードを探す
+        // 查找根目录 "." 的记录
         var off = 0
         while (off + 34 <= data.size) {
             val len = data[off].toInt() and 0xFF
@@ -263,7 +263,7 @@ object IsoReader {
     }
 
     private fun readDirSector(device: SectorReader, extent: Long): ByteArray {
-        if (extent <= 0) throw IOException("ルートディレクトリの位置が不正です: $extent")
+        if (extent <= 0) throw IOException("invalid root directory position: $extent")
         return device.read(extent, 1)
     }
 
@@ -313,7 +313,7 @@ object IsoReader {
         val hour = d[off + 3].toInt() and 0xFF
         val min = d[off + 4].toInt() and 0xFF
         val sec = d[off + 5].toInt() and 0xFF
-        val offset = d[off + 6].toInt() // 15 分単位、符号付き
+        val offset = d[off + 6].toInt() // 以 15 分钟为单位，带符号
         return runCatching {
             val c = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                 clear()

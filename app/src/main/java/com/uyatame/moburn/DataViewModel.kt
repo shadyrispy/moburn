@@ -29,7 +29,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.uyatame.ucrt.burn.DataBurner
 import com.uyatame.ucrt.burn.DataDiscState
+import com.uyatame.ucrt.burn.DataFilesystem
 import com.uyatame.ucrt.burn.DataReader
+import com.uyatame.ucrt.burn.SparseDiscDevice
 import com.uyatame.ucrt.burn.UsbSectorDevice
 import com.uyatame.ucrt.iso.FileIsoSource
 import com.uyatame.ucrt.iso.IsoDir
@@ -38,7 +40,11 @@ import com.uyatame.ucrt.iso.IsoReader
 import com.uyatame.ucrt.iso.SessionMerger
 import com.uyatame.ucrt.iso.walkFiles
 import com.uyatame.ucrt.udf.UdfReader
+import com.uyatame.ucrt.udf.UdfRevision
+import com.uyatame.ucrt.udf.UdfTimestamp
+import com.uyatame.ucrt.udf.UdfWriter
 import com.uyatame.ucrt.hfs.HfsReader
+import com.uyatame.ucrt.hfs.HfsClassicReader
 import com.uyatame.ucrt.usb.ScsiException
 import com.uyatame.ucrt.usb.UsbScsiDrive
 import kotlinx.coroutines.CancellationException
@@ -67,14 +73,14 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     private val permAction = "com.uyatame.moburn.data.USB_PERMISSION"
 
     private companion object {
-        /** 接続直後の読み取り失敗をやり直す回数 */
+        /** 连接后重试读取失败的次数 */
         const val PROBE_RETRIES = 2
     }
 
     var discEvent by mutableIntStateOf(0)
         private set
 
-    // ---- データディスク ----
+    // ---- 数据光盘 ----
     var dataBurnRoot by mutableStateOf(IsoDir(""))
         private set
     var dataBurnCount by mutableIntStateOf(0)
@@ -84,7 +90,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     var dataBurnBytes by mutableLongStateOf(0L)
         private set
 
-    /** ツリーの中身を変えた回数。children は普通のリストなので、UI の再描画のきっかけに使う */
+    /** 目录树内容被修改的次数。children 是普通列表，用它触发 UI 重绘 */
     var dataBurnRevision by mutableIntStateOf(0)
         private set
     var dataBurnMessage by mutableStateOf("")
@@ -120,7 +126,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var dataBurnWake: android.os.PowerManager.WakeLock? = null
 
-    // ---- 盤の読み取りコピー ----
+    // ---- 盘片读取复制 ----
     class DiscEntry(val path: String, val name: String, val isDir: Boolean, val size: Long, val file: IsoFile?)
     var discEntries by mutableStateOf<List<DiscEntry>>(emptyList())
         private set
@@ -210,8 +216,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 log("open: ${dev.deviceName}")
                 opened = withContext(Dispatchers.IO) { UsbScsiDrive.open(usb, dev) }
                 opened.logger = { log(it) }
-                // 前回のアプリ終了などでドライブがコマンド待ちのまま残ることがある。
-                // 開いた直後に BOT リセットを送り、抜き差しなしで復帰させる。
+                // 上次应用退出等原因可能让光驱停留在等待命令的状态。
+                // 打开后立即发送 BOT 重置，无需插拔即可恢复。
                 withContext(Dispatchers.IO) { opened.resetBot(200) }
                 drive = opened
                 committed = true
@@ -263,8 +269,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dataDiscProbing = true
             try {
-                // 接続直後は最初のコマンドが失敗することがある(ドライブの回転待ちなど)。
-                // 一度失敗しただけで「接続してください」のままにせず、少し待ってやり直す。
+                // 刚连接时第一条命令可能失败（等待光驱转动等）。
+                // 不要失败一次就停留在「请连接」状态，稍等片刻再重试。
                 dataDiscState = withContext(Dispatchers.IO) {
                     var last: Throwable? = null
                     for (attempt in 0..PROBE_RETRIES) {
@@ -273,8 +279,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                         } catch (e: Throwable) {
                             last = e
                             if (attempt < PROBE_RETRIES) {
-                                // 通信そのものが詰まったときは、BOT リセットを送ってからやり直す。
-                                // これで抜き差しせずに復帰できることがある。
+                                // 通信本身卡住时，先发送 BOT 重置再重试。
+                                // 这样常常无需插拔即可恢复。
                                 if (e is ScsiException && e.senseKey == -1) {
                                     log("disc: communication error, reset BOT")
                                     d.resetBot(2000)
@@ -375,7 +381,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         dataBurnMessage = ""
     }
 
-    /** adb からの実機テスト用。ドライブ無しでもキュー UI を確認できる */
+    /** 供 adb 实机测试用。没有光驱也能确认队列 UI */
     fun debugQueueFiles(count: Int) {
         if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val root = IsoDir("")
@@ -388,7 +394,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         refreshDataBurn()
     }
 
-    /** adb からの実機テスト用。エラー表示の重なり方を確認する */
+    /** 供 adb 实机测试用。确认错误提示的叠加方式 */
     fun debugMessage(text: String) {
         if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         dataBurnResult = null
@@ -396,14 +402,14 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * adb からの実機テスト用。デバッグビルドだけ動く。
+     * 供 adb 实机测试用。仅在调试构建下生效。
      * 例: adb shell am start -n com.esc.moburn/com.uyatame.moburn.DataMainActivity \
      *       -a com.uyatame.moburn.DEBUG_BURN --ez test false
      */
     fun debugQueueAndBurn(testWrite: Boolean = false) {
         if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         viewModelScope.launch {
-            // 起動直後は USB のオープンと probe が終わっていないことがある
+            // 启动后 USB 的打开和 probe 可能尚未完成
             var waited = 0
             while (drive == null && waited < 30_000) {
                 delay(500)
@@ -432,13 +438,138 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startDataBurn(finalize: Boolean, testWrite: Boolean, verify: Boolean) {
+    /** 供 adb 实机测试用: 把现成的 UDF/ISO 镜像原样写入 */
+    fun debugBurnRawImage(path: String) {
+        if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        if (path.isBlank()) {
+            dataBurnMessage = "raw image path is empty"
+            return
+        }
+        if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing) {
+            dataBurnMessage = "raw image: another operation is running"
+            return
+        }
+        viewModelScope.launch {
+            // 启动后 USB 的打开和 probe 可能尚未完成
+            var waited = 0
+            while (drive == null && waited < 30_000) {
+                delay(500)
+                waited += 500
+            }
+            val d = drive ?: run {
+                dataBurnMessage = S(R.string.data_disc_connect)
+                return@launch
+            }
+            val f = java.io.File(path)
+            if (!f.isFile) {
+                val msg = "raw image not found: $path"
+                log(msg)
+                dataBurnMessage = msg
+                return@launch
+            }
+            dataBurnBusy = true
+            dataBurnMessage = "raw image: start"
+            var wake: android.os.PowerManager.WakeLock? = null
+            try {
+                val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                wake = pm.newWakeLock(
+                    android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                    "moburn-data:raw",
+                ).apply {
+                    setReferenceCounted(false)
+                    acquire(60 * 60_000L)
+                }
+                runCatching { DataBurnService.start(ctx, "raw image") }
+                    .onFailure { log("raw image: foreground service unavailable: ${it.message}") }
+                val result = withContext(Dispatchers.IO) {
+                    DataBurner(d) { log(it) }.burnRawImage(
+                        f,
+                        finalize = true,
+                        verify = true,
+                        onProgress = { p ->
+                            runCatching {
+                                DataBurnService.update(
+                                    ctx,
+                                    "raw image ${(p * 100).toInt()}%",
+                                    (p * 100).toInt(),
+                                )
+                            }
+                        },
+                        check = { if (!isActive) throw CancellationException("cancelled") },
+                    )
+                }
+                val text = "raw burn: status=${result.state.status} version=${result.udfVersion} " +
+                    "top=${result.topLevel} verify=${result.verifyError ?: "ok"}"
+                log(text)
+                dataBurnMessage = text
+                dataBurnResult = null
+            } catch (e: Throwable) {
+                val msg = "raw burn failed: ${e.message ?: e.javaClass.simpleName}"
+                log(msg)
+                dataBurnMessage = msg
+            } finally {
+                dataBurnBusy = false
+                runCatching { wake?.release() }
+                runCatching { DataBurnService.stop(ctx) }
+                refreshDataDiscState()
+            }
+        }
+    }
+
+    /** 供 adb 实机测试用: 关闭空轨道并结束会话 */
+    fun debugCloseEmptyTrack() {
+        if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing) {
+            dataBurnMessage = "debug close: another operation is running"
+            return
+        }
+        viewModelScope.launch {
+            val d = drive ?: run {
+                dataBurnMessage = S(R.string.data_disc_connect)
+                return@launch
+            }
+            dataRepairBusy = true
+            dataBurnMessage = "debug close: start"
+            try {
+                runCatching { DataBurnService.start(ctx, "debug close") }
+                    .onFailure { log("debug close: foreground service unavailable: ${it.message}") }
+                val state = withContext(Dispatchers.IO) {
+                    DataBurner(d) { log(it) }.debugCloseEmptyTrackAndSession(
+                        check = { if (!isActive) throw CancellationException("cancelled") },
+                    )
+                }
+                val text = "debug close: status=${state.status} fs=${state.filesystem} " +
+                    "lastSession=${state.lastSessionState}"
+                log(text)
+                dataBurnMessage = text
+            } catch (e: Throwable) {
+                val msg = "debug close failed: ${e.message ?: e.javaClass.simpleName}"
+                log(msg)
+                dataBurnMessage = msg
+            } finally {
+                dataRepairBusy = false
+                runCatching { DataBurnService.stop(ctx) }
+                refreshDataDiscState()
+            }
+        }
+    }
+
+    fun startDataBurn(
+        finalize: Boolean,
+        testWrite: Boolean,
+        verify: Boolean,
+        filesystem: DataFilesystem = DataFilesystem.ISO9660,
+    ) {
         if (dataBurnBusy || dataBurnScanning) return
         val d = drive ?: run {
             dataBurnMessage = S(R.string.data_disc_connect)
             return
         }
         if (dataBurnCount == 0) return
+        if (filesystem != DataFilesystem.ISO9660 && testWrite) {
+            dataBurnMessage = "UDF test write is not supported"
+            return
+        }
         dataBurnMessage = ""
         dataBurnResult = null
         dataBurnBusy = true
@@ -456,28 +587,55 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         DataBurnService.start(ctx, S(R.string.data_disc_writing))
         job = viewModelScope.launch {
             var success = false
+            var udfImage: java.io.File? = null
             try {
-                val result = withContext(Dispatchers.IO) {
-                    DataBurner(d) { log(it) }.burn(
-                        root,
-                        com.uyatame.ucrt.burn.DataBurnOptions(finalize, testWrite, verify),
-                        onProgress = { p ->
-                            ripOverall = p
-                            DataBurnService.update(ctx, S(R.string.data_disc_writing), (p * 100).toInt())
-                        },
-                        check = { if (!isActive) throw CancellationException("cancelled") },
-                    )
+                if (filesystem == DataFilesystem.ISO9660) {
+                    val result = withContext(Dispatchers.IO) {
+                        DataBurner(d) { log(it) }.burn(
+                            root,
+                            com.uyatame.ucrt.burn.DataBurnOptions(finalize, testWrite, verify),
+                            onProgress = { p ->
+                                ripOverall = p
+                                DataBurnService.update(ctx, S(R.string.data_disc_writing), (p * 100).toInt())
+                            },
+                            check = { if (!isActive) throw CancellationException("cancelled") },
+                        )
+                    }
+                    val msg = S(if (testWrite) R.string.data_disc_test_done else R.string.data_disc_done)
+                    dataBurnMessage = msg
+                    val sessions = when {
+                        testWrite -> result.state.sessions
+                        result.state.overwrite -> 1
+                        result.state.appendable -> result.state.sessions + 1
+                        else -> 1
+                    }
+                    dataBurnResult = DataBurnResultInfo(doneFiles, doneBytes, sessions, true, msg, result.warnings)
+                    success = true
+                } else {
+                    val st = dataDiscState ?: withContext(Dispatchers.IO) {
+                        DataBurner(d) { log(it) }.probe()
+                    }
+                    val file = withContext(Dispatchers.IO) {
+                        writeUdfImage(filesystem, root, doneBytes, st.capacitySectors)
+                    }
+                    udfImage = file
+                    withContext(Dispatchers.IO) {
+                        DataBurner(d) { log(it) }.burnRawImage(
+                            file,
+                            finalize = true,
+                            verify = verify,
+                            onProgress = { p ->
+                                ripOverall = p
+                                DataBurnService.update(ctx, S(R.string.data_disc_writing), (p * 100).toInt())
+                            },
+                            check = { if (!isActive) throw CancellationException("cancelled") },
+                        )
+                    }
+                    val msg = S(R.string.data_disc_done)
+                    dataBurnMessage = msg
+                    dataBurnResult = DataBurnResultInfo(doneFiles, doneBytes, 1, true, msg)
+                    success = true
                 }
-                val msg = S(if (testWrite) R.string.data_disc_test_done else R.string.data_disc_done)
-                dataBurnMessage = msg
-                val sessions = when {
-                    testWrite -> result.state.sessions
-                    result.state.overwrite -> 1
-                    result.state.appendable -> result.state.sessions + 1
-                    else -> 1
-                }
-                dataBurnResult = DataBurnResultInfo(doneFiles, doneBytes, sessions, true, msg, result.warnings)
-                success = true
             } catch (e: CancellationException) {
                 val msg = S(if (driveLost) R.string.data_disc_drive_lost else R.string.data_disc_stopped)
                 dataBurnMessage = msg
@@ -493,6 +651,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 dataBurnMessage = msg
                 dataBurnResult = DataBurnResultInfo(doneFiles, doneBytes, 0, false, msg)
             } finally {
+                runCatching { udfImage?.delete() }
                 dataBurnWake?.release()
                 dataBurnWake = null
                 dataBurnBusy = false
@@ -506,9 +665,40 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun writeUdfImage(
+        filesystem: DataFilesystem,
+        root: IsoDir,
+        bytes: Long,
+        maxCapacity: Long,
+    ): java.io.File {
+        val file = java.io.File(ctx.cacheDir, "moburn_udf_${System.currentTimeMillis()}.iso")
+        var capacity = maxOf(4096L, (bytes + 8L * 1024 * 1024 + 2047) / 2048)
+        if (maxCapacity > 0) capacity = minOf(capacity, maxCapacity)
+        val timestamp = UdfTimestamp.fromEpochSeconds(System.currentTimeMillis() / 1000L)
+        while (true) {
+            runCatching { file.delete() }
+            try {
+                SparseDiscDevice(file, blockSize = 2048, capacitySectors = capacity).use { dev ->
+                    when (filesystem) {
+                        DataFilesystem.UDF_1_02 -> UdfWriter.write(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_1_02)
+                        DataFilesystem.UDF_2_01 -> UdfWriter.write(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_01)
+                        DataFilesystem.UDF_BRIDGE -> UdfWriter.writeBridge(dev, "MOBURN_DATA", timestamp, root)
+                        DataFilesystem.UDF_2_50 -> UdfWriter.writeMetadata(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_50)
+                        DataFilesystem.UDF_VAT -> UdfWriter.writeVat(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_01)
+                        DataFilesystem.ISO9660 -> throw IOException("ISO9660 is not supported for UDF image generation")
+                    }
+                }
+                return file
+            } catch (e: IOException) {
+                if (capacity >= maxCapacity || maxCapacity <= 0) throw e
+                capacity = minOf(maxCapacity, capacity * 2)
+            }
+        }
+    }
+
     fun cancelDataBurn() { if (dataBurnBusy) job?.cancel() }
 
-    /** 書き込み途中で閉じられなかったセッションを修復する */
+    /** 修复写入中途未能关闭的会话 */
     fun repairDisc() {
         if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing || discCopyBusy || discReadLoading) {
             dataBurnMessage = S(R.string.data_disc_repair_busy)
@@ -557,7 +747,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 光驱のトレイを開ける。読み取り/コピー中は実行しない */
+    /** 弹出光驱托盘。读取/复制过程中不执行 */
     fun ejectDisc() {
         if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing || discCopyBusy || discReadLoading) {
             dataBurnMessage = S(R.string.data_disc_eject_busy)
@@ -581,7 +771,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** RW 盤を消去する。quick = 目次だけ消す速い消去 */
+    /** 擦除 RW 盘片。quick = 只擦除目录信息的快速擦除 */
     fun eraseDisc(quick: Boolean) {
         if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing || dataBurnScanning) return
         val d = drive ?: run {
@@ -629,7 +819,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- 読み取り ----
+    // ---- 读取 ----
     fun loadDiscTree() {
         if (discReadLoading || discCopyBusy) return
         val d = drive ?: run { discReadError = S(R.string.data_disc_connect); return }
@@ -649,7 +839,11 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                     val warnings = ArrayList<String>()
                     val device = UsbSectorDevice(d, st.capacitySectors)
                     val t = when {
-                        st.hfsOnly -> HfsReader.read(device, st.capacitySectors)
+                        st.hfsOnly -> if (st.filesystem == "HFS") {
+                            HfsClassicReader.read(device, st.capacitySectors)
+                        } else {
+                            HfsReader.read(device, st.capacitySectors)
+                        }
                         st.udfOnly -> UdfReader.read(
                             device, st.lastRecorded, st.capacitySectors, { log(it) }, warnings,
                         )
@@ -689,12 +883,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     fun copyDiscAll(dest: Uri) = copyDiscEntries(discEntries, dest)
 
-    /** 選んだファイルだけを、指定したフォルダーへコピーする */
+    /** 只把选中的文件复制到指定文件夹 */
     fun copyDiscSelected(paths: Set<String>, dest: Uri) {
         copyDiscEntries(discEntries.filter { !it.isDir && it.path in paths }, dest)
     }
 
-    /** 選んだファイルだけを Download/UCRT へコピーする(SAF のフォルダー選択なし) */
+    /** 只把选中的文件复制到 Download/UCRT（不经 SAF 的文件夹选择） */
     fun copyDiscSelectedToDownloads(paths: Set<String>) {
         copyDiscEntries(discEntries.filter { !it.isDir && it.path in paths }, null)
     }
@@ -770,8 +964,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelDiscCopy() { if (discCopyBusy) copyJob?.cancel() }
 
     /**
-     * Download/UCRT へ直接コピーする(Android 10 以降)。
-     * SAF のフォルダー選択を出さないので、新しくフォルダーを作る必要がない。
+     * 直接复制到 Download/UCRT（Android 10 及以上）。
+     * 不弹出 SAF 的文件夹选择，因此也无需新建文件夹。
      */
     private fun copyToDownloads(
         entries: List<DiscEntry>,
@@ -817,7 +1011,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Download/UCRT の中に同じ名前があれば (2) などを付ける */
+    /** Download/UCRT 中存在同名文件时追加 (2) 等后缀 */
     private fun uniqueMediaName(resolver: ContentResolver, relDir: String, name: String): String {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.MediaColumns._ID)

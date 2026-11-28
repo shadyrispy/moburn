@@ -22,14 +22,14 @@ private fun be32(d: ByteArray, o: Int): Long =
     ((d[o].toLong() and 0xFF) shl 24) or ((d[o + 1].toLong() and 0xFF) shl 16) or
         ((d[o + 2].toLong() and 0xFF) shl 8) or (d[o + 3].toLong() and 0xFF)
 
-/** USB Bulk-Only Transport 上で SCSI/MMC コマンドを直接発行する光学ドライブ制御クラス */
+/** 在 USB Bulk-Only Transport 上直接发出 SCSI/MMC 命令的光学驱动器控制类 */
 class UsbScsiDrive private constructor(
     private val connection: UsbDeviceConnection,
     private val itf: UsbInterface,
     private val epIn: UsbEndpoint,
     private val epOut: UsbEndpoint,
     val name: String,
-    /** USB 機器の名前(取り外されたのがこのドライブかを見分ける) */
+    /** USB 设备的名称（用于辨别拔出的是不是这个驱动器） */
     val deviceName: String,
 ) {
     private var tag = 0x100
@@ -38,7 +38,7 @@ class UsbScsiDrive private constructor(
     @Volatile var verbose = false
 
     companion object {
-        /** Bulk-Only(protocol 0x50)のマスストレージIFを探す */
+        /** 查找 Bulk-Only（protocol 0x50）的大容量存储接口 */
         fun findInterface(device: UsbDevice): UsbInterface? {
             for (i in 0 until device.interfaceCount) {
                 val f = device.getInterface(i)
@@ -57,7 +57,7 @@ class UsbScsiDrive private constructor(
             return null
         }
 
-        /** UAS(protocol 0x62)しか持たないか */
+        /** 是否只有 UAS（protocol 0x62）接口 */
         fun isUasOnly(device: UsbDevice): Boolean {
             var uas = false
             for (i in 0 until device.interfaceCount) {
@@ -106,11 +106,12 @@ class UsbScsiDrive private constructor(
             0x09 -> "CD-R"
             0x0A -> "CD-RW"
             0x10 -> "DVD-ROM"
-            0x11 -> "DVD-R"
+            0x0B, 0x11 -> "DVD-R"
             0x13, 0x14 -> "DVD-RW"
+            0x12 -> "DVD-RAM"
             0x1A -> "DVD+RW"
             0x1B -> "DVD+R"
-            0x2B -> "DVD+R DL"
+            0x1C, 0x2B -> "DVD+R DL"
             0x40 -> "BD-ROM"
             0x41, 0x42 -> "BD-R"
             0x43 -> "BD-RE"
@@ -119,8 +120,8 @@ class UsbScsiDrive private constructor(
     }
 
     /**
-     * 閉じる。ほかのスレッドがコマンドの途中なら、それが終わるまで待つ
-     * (転送の途中で閉じると、OS の中で解放済みの領域を使ってしまい、落ちることがある)
+     * 关闭。如果其他线程的命令还在执行中，会等到它结束
+     * （在传输中途关闭，可能用到 OS 中已释放的内存而导致崩溃）
      */
     @Synchronized
     fun close() {
@@ -133,9 +134,9 @@ class UsbScsiDrive private constructor(
             .getOrDefault(false)
 
     /**
-     * Bulk-Only Mass Storage のリセット。ドライブが前のコマンドの途中で止まったときに使う。
-     * 仕様ではリセット後 5 秒ほど待つ必要があるので、settleMs で待つ。
-     * 抜き差ししなくても復帰できることがある。
+     * Bulk-Only Mass Storage 的复位。在驱动器卡在上一个命令中途时使用。
+     * 规范要求复位后等待约 5 秒，因此用 settleMs 等待。
+     * 有时不用重新插拔也能恢复。
      */
     @Synchronized
     fun resetBot(settleMs: Int = 5000) {
@@ -148,14 +149,14 @@ class UsbScsiDrive private constructor(
         if (settleMs > 0) Thread.sleep(settleMs.toLong())
     }
 
-    /** BOT Reset Recovery: 通信が詰まったときの復旧 */
+    /** BOT Reset Recovery：通信卡住时的恢复 */
     private fun resetRecovery() {
         resetBot(5000)
     }
 
     /**
-     * データをドライブへ送るコマンド(WRITE・MODE SELECT・SEND CUE SHEET など)。
-     * 失敗したら ScsiException(センスキー付き)
+     * 向驱动器发送数据的命令（WRITE、MODE SELECT、SEND CUE SHEET 等）。
+     * 失败时抛出 ScsiException（带 sense key）
      */
     @Synchronized
     fun executeOut(cdb: ByteArray, out: ByteArray, off: Int = 0, len: Int = out.size, timeout: Int = 60000) {
@@ -165,7 +166,7 @@ class UsbScsiDrive private constructor(
         bb.putInt(0x43425355)
         bb.putInt(t)
         bb.putInt(len)
-        bb.put(0.toByte()) // ホスト → ドライブ
+        bb.put(0.toByte()) // 主机 → 驱动器
         bb.put(0.toByte())
         bb.put(cdb.size.toByte())
         bb.put(cdb)
@@ -202,7 +203,7 @@ class UsbScsiDrive private constructor(
             throw ScsiException(-1, 0, 0, S(R.string.invalid_usb_response))
         }
         val status = csw[12].toInt()
-        // 8〜11: 転送できなかったバイト数。書き込みでは 0 でなければ失敗
+        // 8～11：未能传输的字节数。写入时非 0 即为失败
         val residue = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).getInt(8)
         if (status == 2) {
             resetRecovery()
@@ -239,7 +240,7 @@ class UsbScsiDrive private constructor(
         val op = "cmd=0x%02X".format(cdb[0].toInt() and 0xFF)
         if (connection.bulkTransfer(epOut, cbw, 31, timeout) != 31) {
             resetRecovery()
-            // 接続直後は1回目が失敗しやすいが自動で復旧するため、詳細ログのときだけ記録
+            // 刚连接时第 1 次容易失败，但会自动恢复，因此仅在详细日志时记录
             if (verbose) logger?.invoke(S(R.string.usb_send_failed, op))
             throw ScsiException(-1, 0, 0, S(R.string.usb_send_failed_2))
         }
@@ -302,7 +303,7 @@ class UsbScsiDrive private constructor(
 
     fun testUnitReady() { execute(cdb(0, 0, 0, 0, 0, 0), 0) }
 
-    /** (総セクタ数, ブロックサイズ) */
+    /** （总扇区数，块大小） */
     fun readCapacity(): Pair<Long, Int> {
         val d = execute(cdb(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0), 8)
         if (d.size < 8) throw ScsiException(-1, 0, 0, S(R.string.invalid_usb_response))
@@ -310,13 +311,13 @@ class UsbScsiDrive private constructor(
     }
 
     fun currentProfile(): Int {
-        // 応答はすぐ返るコマンド。詰まったドライブを長く待たないよう短めにする。
+        // 响应很快返回的命令。为避免长时间等待卡住的驱动器，超时设得较短。
         val d = execute(cdb(0x46, 0x02, 0, 0, 0, 0, 0, 0, 8, 0), 8, timeout = 5000)
         if (d.size < 8) return 0
         return ((d[6].toInt() and 0xFF) shl 8) or (d[7].toInt() and 0xFF)
     }
 
-    /** トラック一覧とリードアウトLBA。LBA形式で失敗したらMSF形式で再試行する。 */
+    /** 曲目列表与导出区 LBA。LBA 形式失败时改用 MSF 形式重试。 */
     fun readToc(): Pair<List<TocTrack>, Int> {
         var msf = false
         val d = try {
@@ -354,7 +355,7 @@ class UsbScsiDrive private constructor(
         return tracks to leadOut
     }
 
-    /** speedKbps = 0 で最大速度 (1x = 176 kB/s) */
+    /** speedKbps = 0 表示最大速度（1x = 176 kB/s） */
     fun setSpeed(speedKbps: Int) {
         execute(ScsiCdb.setSpeed(speedKbps), 0)
     }
@@ -376,7 +377,7 @@ class UsbScsiDrive private constructor(
         try {
             return readCdRaw(lba, count, c2)
         } catch (e: ScsiException) {
-            // セクタータイプ指定(CD-DA)を受け付けないドライブ向け: タイプ指定なしで再試行
+            // 面向不接受扇区类型指定（CD-DA）的驱动器：去掉类型指定重试
             if (e.senseKey == 5 && e.asc == 0x24 && sectorType != 0) {
                 sectorType = 0
                 logger?.invoke(S(R.string.read_cd_switched_to_no))
@@ -396,23 +397,23 @@ class UsbScsiDrive private constructor(
         count * block,
     )
 
-    // ---- 書き込み(CD-R / CD-RW) ----
+    // ---- 写入（CD-R / CD-RW） ----
 
-    /** ディスクの状態(READ DISC INFORMATION) */
+    /** 盘的状态（READ DISC INFORMATION） */
     class DiscInfo(
-        /** 0 = 空、1 = 追記できる、2 = 書き込み済み(閉じている) */
+        /** 0 = 空，1 = 可追加写入，2 = 已写入（已关闭） */
         val status: Int,
-        /** 消去できる(CD-RW) */
+        /** 可擦除（CD-RW） */
         val erasable: Boolean,
-        /** 書き込める最後の位置(リードアウトの始まりの LBA。分からなければ 0) */
+        /** 可写的最后位置（导出区起始 LBA。未知时为 0） */
         val lastLeadOut: Long,
-        /** 最後のセッションの状態(0=空、1=未完了、2=予約/損傷、3=完了) */
+        /** 最后一个会话的状态（0=空，1=未完成，2=预留/损坏，3=完成） */
         val lastSessionState: Int = 0,
     )
 
     /**
-     * READ DISC INFORMATION。msf = true は CD(20〜23 が MSF)、false は DVD(20〜23 が LBA)。
-     * 20〜23 は「書き込める最後のリードアウト開始位置」で、空盤でも盤の容量が分かる。
+     * READ DISC INFORMATION。msf = true 表示 CD（20～23 为 MSF），false 表示 DVD（20～23 为 LBA）。
+     * 20～23 是“可写入的最后导出区起始位置”，即使是空盘也能得知盘的容量。
      */
     fun readDiscInfo(msf: Boolean = true): DiscInfo {
         val d = execute(cdb(0x51, 0, 0, 0, 0, 0, 0, 0, 34, 0), 34)
@@ -420,7 +421,7 @@ class UsbScsiDrive private constructor(
         val status = d[2].toInt() and 0x03
         val lastSessionState = (d[2].toInt() shr 2) and 0x03
         val erasable = (d[2].toInt() and 0x10) != 0
-        // 20〜23: 書き込める最後のリードアウトの位置。CD は MSF、DVD は LBA。
+        // 20～23：可写入的最后导出区位置。CD 为 MSF，DVD 为 LBA。
         val raw = be32(d, 20)
         val lo = if (raw == 0xFFFF_FFFFL) {
             0L
@@ -435,13 +436,13 @@ class UsbScsiDrive private constructor(
         return DiscInfo(status, erasable, lo, lastSessionState)
     }
 
-    /** READ TRACK INFORMATION(0x52)の応答。DVD-R のセッション/次に書ける位置の取得に使う */
+    /** READ TRACK INFORMATION（0x52）的响应。用于获取 DVD-R 的会话/下一个可写位置 */
     class TrackInfo(
         val track: Int,
         val session: Int,
-        /** 0 = 2ch オーディオ、4 = データ など */
+        /** 0 = 2ch 音频，4 = 数据 等 */
         val trackMode: Int,
-        /** byte5 bit5: トラックが損傷している */
+        /** byte5 bit5：轨道已损坏 */
         val damage: Boolean,
         val blank: Boolean,
         val packet: Boolean,
@@ -480,21 +481,21 @@ class UsbScsiDrive private constructor(
         )
     }
 
-    /** DVD-R/-RW で次のトラックを予約する(RESERVE TRACK)。size は 2048 バイトのブロック数 */
+    /** 在 DVD-R/-RW 上预留下一个轨道（RESERVE TRACK）。size 是 2048 字节的块数 */
     fun reserveTrack(sizeBlocks: Long) {
         execute(ScsiCdb.reserveTrack(sizeBlocks), 0, timeout = 60_000)
     }
 
-    /** 媒体の取り出しを禁止/許可する(書き込み中の誤抜去を防ぐ) */
+    /** 禁止/允许取出介质（防止写入中的误拔出） */
     fun preventMediumRemoval(prevent: Boolean) {
         execute(ScsiCdb.preventMediumRemoval(prevent), 0)
     }
 
-    /** READ DISC STRUCTURE(0xAD)。DVD の物理形式・book type などの取得 */
+    /** READ DISC STRUCTURE（0xAD）。获取 DVD 的物理格式、book type 等 */
     fun readDiscStructure(format: Int, mediaType: Int = 0, layer: Int = 0, length: Int = 2052): ByteArray =
         execute(ScsiCdb.readDiscStructure(format, mediaType, layer, length), length)
 
-    /** GET CONFIGURATION(0x46)で、ドライブがその feature を持っているか */
+    /** 用 GET CONFIGURATION（0x46）查询驱动器是否支持该 feature */
     fun hasFeature(code: Int): Boolean {
         val d = execute(cdb(0x46, 0x02, 0, code, 0, 0, 0, 0, 16, 0), 16)
         if (d.size < 12) return false
@@ -502,13 +503,13 @@ class UsbScsiDrive private constructor(
         return found == code
     }
 
-    /** READ TOC format 1 のマルチセッション情報 */
+    /** READ TOC format 1 的多会话信息 */
     class TocLastSession(
         val firstSession: Int,
         val lastSession: Int,
-        /** 最後のセッションの最初のトラック番号 */
+        /** 最后一个会话的第一个轨道号 */
         val firstTrack: Int,
-        /** 最後のセッションの先頭 LBA */
+        /** 最后一个会话的起始 LBA */
         val startLba: Long,
     )
 
@@ -522,7 +523,7 @@ class UsbScsiDrive private constructor(
         return TocLastSession(firstSession, lastSession, firstTrack, be32(d, 8))
     }
 
-    /** 現在のプロファイル(0x0002 CD-R、0x0011 DVD-R など)の表示名 */
+    /** 当前 profile（0x0002 CD-R、0x0011 DVD-R 等）的显示名称 */
     fun profileName(profile: Int): String = when (profile) {
         0x0008 -> "CD-ROM"
         0x0009 -> "CD-R"
@@ -539,37 +540,39 @@ class UsbScsiDrive private constructor(
         else -> "profile 0x%04X".format(profile)
     }
 
-    /** 書き込みの条件(モードページ 05h)を設定する */
+    /** 设置写入条件（模式页 05h） */
     fun setWriteParameters(
         writeType: Int,
         testWrite: Boolean,
         multiSession: Boolean = false,
-        /** 0 = 2352 バイト raw、8 = 2048 バイト Mode 1 */
+        /** 0 = 2352 字节 raw，8 = 2048 字节 Mode 1 */
         blockType: Int = 0,
-        /** 0 = CD-ROM/CD-DA、0x10 = CD-I など */
+        /** 0 = CD-ROM/CD-DA，0x10 = CD-I 等 */
         sessionFormat: Int = 0,
-        /** 0 = 2ch オーディオ、4 = データ */
+        /** 0 = 2ch 音频，4 = 数据 */
         trackMode: Int = 0,
-        /** TAO のトラック間の無音(セクター) */
+        /** TAO 轨道间的静音（扇区） */
         taoGap: Int = 150,
-        /** MMC の現在のプロファイル。DVD のページ 05h を正しく組むために使う */
+        /** MMC 的当前 profile。用于正确组装 DVD 的页 05h */
         profile: Int = 0,
     ) {
-        // DVD+RW / DVD+R は MODE SELECT を使わない(libburn と同じ)。
-        // ここでページ 05h を送ると、ドライブによっては書き込みが失敗する。
-        if (profile == 0x1A || profile == 0x1B || profile == 0x2B || profile == 0x12) return
+        // DVD+RW / DVD+R 不使用 MODE SELECT（与 libburn 相同）。
+        // 在这里发送页 05h 的话，部分驱动器会导致写入失败。
+        if (profile == 0x1A || profile == 0x1B || profile == 0x1C || profile == 0x2B ||
+            profile == 0x12 || profile == 0x41 || profile == 0x42 || profile == 0x43
+        ) return
         val sense = execute(cdb(0x5A, 0x08, 0x05, 0, 0, 0, 0, 0, 0xFF, 0), 0xFF)
         if (sense.size < 8 + 16) throw ScsiException(-1, 0, 0, S(R.string.cannot_read_write_parameters))
         val bdl = ((sense[6].toInt() and 0xFF) shl 8) or (sense[7].toInt() and 0xFF)
         val p = 8 + bdl
-        // ページ 05h が返らない(書き込みに非対応の)ドライブでは、範囲の外を読まないように
+        // 对于不返回页 05h（不支持写入）的驱动器，避免读取超出范围
         if (p + 2 > sense.size || (sense[p].toInt() and 0x3F) != 0x05) {
             throw ScsiException(-1, 0, 0, S(R.string.cannot_read_write_parameters))
         }
         val plen = (sense[p + 1].toInt() and 0xFF) + 2
         val page = sense.copyOfRange(p, minOf(sense.size, p + plen))
         if (page.size < 16) throw ScsiException(-1, 0, 0, S(R.string.cannot_read_write_parameters))
-        page[0] = (page[0].toInt() and 0x3F).toByte() // PS は送り返さない
+        page[0] = (page[0].toInt() and 0x3F).toByte() // 不回送 PS 位
         ScsiWritePage5.compose(
             page,
             writeType = writeType,
@@ -585,18 +588,18 @@ class UsbScsiDrive private constructor(
         executeOut(cdb(0x55, 0x10, 0, 0, 0, 0, 0, (data.size shr 8) and 0xFF, data.size and 0xFF, 0), data)
     }
 
-    /** 書き込みの速さ(kB/s。0 で最大)。読み込みは最大のまま */
+    /** 写入速度（kB/s，0 表示最大）。读取速度保持最大 */
     fun setWriteSpeed(writeKbps: Int) {
         val w = if (writeKbps <= 0) 0xFFFF else writeKbps.coerceAtMost(0xFFFF)
         execute(cdb(0xBB, 0, 0xFF, 0xFF, (w shr 8) and 0xFF, w and 0xFF, 0, 0, 0, 0, 0, 0), 0)
     }
 
-    /** SAO の CUE シートを送る */
+    /** 发送 SAO 的 CUE sheet */
     fun sendCueSheet(cue: ByteArray) {
         executeOut(cdb(0x5D, 0, 0, 0, 0, 0, (cue.size shr 16) and 0xFF, (cue.size shr 8) and 0xFF, cue.size and 0xFF, 0), cue)
     }
 
-    /** 次に書き込める位置(TAO。まだ書いていないトラックの READ TRACK INFORMATION) */
+    /** 下一个可写位置（TAO。查询尚未写入轨道的 READ TRACK INFORMATION） */
     fun nextWritableAddress(): Int {
         val d = execute(cdb(0x52, 0x01, 0, 0, 0, 0xFF, 0, 0, 36, 0), 36)
         if (d.size < 16) throw ScsiException(-1, 0, 0, S(R.string.track_information_response_too_short))
@@ -605,37 +608,37 @@ class UsbScsiDrive private constructor(
         return be32(d, 12).toInt()
     }
 
-    /** 2352 バイトのセクターを count 個書き込む(lba は負でもよい: SAO の最初の無音) */
+    /** 写入 count 个 2352 字节的扇区（lba 可以为负：SAO 开头的静音） */
     fun write10(lba: Int, data: ByteArray, off: Int, count: Int) {
         executeOut(ScsiCdb.write10(lba.toLong(), count), data, off, count * 2352)
     }
 
-    /** データ用の WRITE(10)。blockSize はモードページ 05h の Data Block Type に合わせる */
+    /** 数据用的 WRITE(10)。blockSize 需与模式页 05h 的 Data Block Type 一致 */
     fun writeData10(lba: Long, blockSize: Int, data: ByteArray, off: Int, count: Int) {
-        require(count in 0..0xFFFF) { "WRITE(10) の count が範囲外: $count" }
+        require(count in 0..0xFFFF) { "WRITE(10) count out of range: $count" }
         executeOut(ScsiCdb.write10(lba, count), data, off, count * blockSize)
     }
 
-    /** 大きな転送用の WRITE(12)(48 ビット LBA)。DVD の長い書き込みに使う */
+    /** 大传输量用的 WRITE(12)（48 位 LBA）。用于 DVD 的长写入 */
     fun writeData12(lba: Long, blockSize: Int, data: ByteArray, off: Int, count: Long) {
         require(count in 0..0xFFFF_FFFFL)
-        require(count * blockSize <= Int.MAX_VALUE) { "WRITE(12) の転送が大きすぎます: $count x $blockSize" }
+        require(count * blockSize <= Int.MAX_VALUE) { "WRITE(12) transfer too large: $count x $blockSize" }
         executeOut(ScsiCdb.write12(lba, count), data, off, (count * blockSize).toInt())
     }
 
-    /** ドライブのバッファーの中身をディスクに書き終える */
+    /** 把驱动器缓冲区中的内容写完到盘上 */
     fun synchronizeCache() {
         execute(cdb(0x35, 0x02, 0, 0, 0, 0, 0, 0, 0, 0), 0, timeout = 600_000)
     }
 
-    /** TAO: トラック(func=1)・セッション(func=2)を閉じる */
+    /** TAO：关闭轨道（func=1）和会话（func=2） */
     fun closeTrackSession(func: Int, track: Int = 0, immed: Boolean = true) {
         execute(ScsiCdb.closeTrackSession(func, track, immed), 0, timeout = 600_000)
     }
 
     /**
-     * DVD+RW の Basic Format (Format Type 26h)。
-     * quick=true は Quick Start を立て、背景フォーマットにする。
+     * DVD+RW 的 Basic Format（Format Type 26h）。
+     * quick=true 时置 Quick Start 位，进行后台格式化。
      */
     fun formatDvdPlusRw(quick: Boolean = true) {
         executeOut(
@@ -645,10 +648,31 @@ class UsbScsiDrive private constructor(
         )
     }
 
-    /** CD-RW / DVD-RW の消去(minimal = 目次だけ消す速い消去) */
+    /**
+     * BD-RE 的 Quick Reformat（Format Type 30h，subtype 0）。
+     * 发送与 libburn 相同的 12 字节 Format List。
+     */
+    fun formatBdRe(blocks: Long = 0x00B87400L) {
+        executeOut(
+            cdb(0x04, 0x11, 0, 0, 0, 0),
+            ScsiFormat.bdRe(blocks),
+            timeout = 45 * 60_000,
+        )
+    }
+
+    /** DVD-RAM 的 Full Format（Format Type 00h）。 */
+    fun formatDvdRam(blocks: Long) {
+        executeOut(
+            cdb(0x04, 0x11, 0, 0, 0, 0),
+            ScsiFormat.dvdRam(blocks),
+            timeout = 45 * 60_000,
+        )
+    }
+
+    /** CD-RW / DVD-RW 的擦除（minimal = 只擦除目录的快速擦除） */
     fun blank(minimal: Boolean) {
-        // 完全消去は 4.7GB で 15〜30 分かかる。10 分で切ると、ドライブは
-        // まだ消去中なのにアプリだけ失敗扱いになる。
+        // 完全擦除在 4.7GB 上需要 15～30 分钟。若 10 分钟就中断，
+        // 驱动器还在擦除中，而应用却按失败处理。
         val timeout = if (minimal) 10 * 60_000 else 45 * 60_000
         execute(cdb(0xA1, 0x10 or (if (minimal) 0x01 else 0x00), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, timeout = timeout)
     }
@@ -660,9 +684,9 @@ class UsbScsiDrive private constructor(
 }
 
 /**
- * Write Parameters Mode Page 05h のうち、書き込み方式に関わるバイトを組み立てる。
- * DVD-R/RW sequential は LS_V / FP / パケットサイズを省くと、予約は通っても
- * 最初の WRITE で失敗し、空の未完了セッションだけが残ることがある。
+ * 组装 Write Parameters Mode Page 05h 中与写入方式相关的字节。
+ * DVD-R/RW sequential 若省略 LS_V / FP / 包大小，即使预留通过，
+ * 也可能在第一个 WRITE 就失败，只留下一个空的未完成会话。
  */
 internal object ScsiWritePage5 {
     fun compose(
@@ -680,8 +704,8 @@ internal object ScsiWritePage5 {
             // DVD-R / DVD-RW sequential / DVD-R DL: Incremental Streaming
             0x11, 0x14, 0x15 -> {
                 if (writeType == 2) {
-                    // DAO (Disc-at-Once)。Feature 21h が使えないドライブ向け。
-                    // LS_V / FP / パケットサイズは付けない (libburn と同じ)。
+                    // DAO（Disc-at-Once）。面向无法使用 Feature 21h 的驱动器。
+                    // 不附加 LS_V / FP / 包大小（与 libburn 相同）。
                     page[2] = (0x40 or (if (testWrite) 0x10 else 0) or 2).toByte()
                     page[3] = 5
                     page[4] = 8
@@ -691,19 +715,19 @@ internal object ScsiWritePage5 {
                     page[14] = 0
                     page[15] = 0
                 } else {
-                    // 2: BUFE + LS_V + テスト書き込み + 書き込み方式
+                    // 2: BUFE + LS_V + 测试写入 + 写入方式
                     page[2] = (0x40 or 0x20 or (if (testWrite) 0x10 else 0) or (writeType and 0x0F)).toByte()
-                    // 3: マルチセッション + FP(固定パケット) + トラックモード 5
+                    // 3: 多会话 + FP（固定包） + 轨道模式 5
                     page[3] = ((if (multiSession) 0xC0 else 0) or 0x20 or 5).toByte()
-                    page[4] = 8 // 2048 バイト Mode 1
-                    page[5] = 16 // リンクサイズ
+                    page[4] = 8 // 2048 字节 Mode 1
+                    page[5] = 16 // 链接长度
                     page[8] = (sessionFormat and 0xFF).toByte()
-                    page[13] = 16 // 32 KiB パケット
+                    page[13] = 16 // 32 KiB 包
                     page[14] = 0
                     page[15] = 0
                 }
             }
-            // DVD-RW restricted overwrite: LS_V なし、固定パケット、トラックモード 5
+            // DVD-RW restricted overwrite：无 LS_V、固定包、轨道模式 5
             0x13 -> {
                 page[2] = (0x40 or (if (testWrite) 0x10 else 0) or (writeType and 0x0F)).toByte()
                 page[3] = (0x20 or 5).toByte()
@@ -715,11 +739,11 @@ internal object ScsiWritePage5 {
                 page[15] = 0
             }
             else -> {
-                // CD: BUFE(バッファーアンダーラン防止)・テスト書き込み・書き込み方式
+                // CD: BUFE（缓冲区欠载保护）、测试写入、写入方式
                 page[2] = (0x40 or (if (testWrite) 0x10 else 0) or (writeType and 0x0F)).toByte()
-                // 3: マルチセッション・トラックモード(0 = 2ch オーディオ、4 = データ)
+                // 3: 多会话、轨道模式（0 = 2ch 音频，4 = 数据）
                 page[3] = ((if (multiSession) 0xC0 else 0) or (trackMode and 0x0F)).toByte()
-                // 4: データブロックの形式(0 = 生の 2352 バイト、8 = 2048 バイト Mode 1)
+                // 4: 数据块的格式（0 = 原始 2352 字节，8 = 2048 字节 Mode 1）
                 page[4] = (blockType and 0xFF).toByte()
                 page[8] = (sessionFormat and 0xFF).toByte()
                 page[14] = ((taoGap shr 8) and 0xFF).toByte()

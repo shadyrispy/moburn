@@ -19,8 +19,13 @@ android {
         versionName = "0.1.0"
     }
 
-    // 上架用の署名鍵。keystore.properties は Git に入れない。
-    // 無い場合、release は未署名になる(debug 鍵で代用しない)。
+    // 只保留中文和英文资源；依赖里的其他语言（含日文）不进入 APK。
+    androidResources {
+        localeFilters += listOf("en", "zh-rCN")
+    }
+
+    // 上架用签名密钥。keystore.properties 不提交到 Git。
+    // 没有配置时 release 不签名（不要用 debug 密钥代替）。
     val keyProps = Properties().apply {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }

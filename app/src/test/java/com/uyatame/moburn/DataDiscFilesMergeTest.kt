@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
 
-/** 同じファイルを二重にキューへ入れないこと */
+/** 同一文件不会重复加入队列 */
 class DataDiscFilesMergeTest {
     private fun source(name: String): FileIsoSource =
         FileIsoSource(File.createTempFile("moburn-$name-", ".bin").apply { deleteOnExit() })

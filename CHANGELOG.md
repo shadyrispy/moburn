@@ -1,5 +1,13 @@
 # 变更记录 / 更新履历
 
+## 未发布
+
+- 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT）
+- 支持 UDF 2.50/2.60 的 Metadata Partition，以及 BD-R/BD-RE、DVD-RAM、DVD+R DL 的 profile
+- 支持读取 HFS classic（HFS Standard）：APM/裸卷、extents overflow；资源叉显示为 `._名称`
+- 生成 UDF VAT 映像，并向已有映像追加文件（整体重写方式）
+- 注：BD-R/BD-RE、DVD-RAM、DVD+R DL、HFS classic 尚未做真机验证
+
 ## 0.1.0
 
 - 数据光盘 App 独立为「移刻 / MOBURN」，应用 ID 为 `com.esc.moburn`（新应用）

@@ -3,7 +3,7 @@ package com.uyatame.ucrt.usb
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** DVD-RW sequential の書き込み条件が、libburn と同じページ 05h になること */
+/** DVD-RW sequential 的写入条件应与 libburn 相同的页面 05h */
 class ScsiWritePage5Test {
     private fun page(): ByteArray = ByteArray(50).also {
         it[0] = 0x05

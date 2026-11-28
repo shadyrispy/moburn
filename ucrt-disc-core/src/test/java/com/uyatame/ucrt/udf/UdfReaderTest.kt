@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** UDF の読み取り。テスト画像は palantir/isofilereader (Apache-2.0) から。 */
+/** UDF 读取。测试镜像取自 palantir/isofilereader (Apache-2.0)。 */
 class UdfReaderTest {
     private class ImageReader(private val file: File) : SectorReader, AutoCloseable {
         override val blockSize = 2048
@@ -32,7 +32,7 @@ class UdfReaderTest {
 
     private fun image(name: String): File {
         val f = File("src/test/resources/udf/$name")
-        assertTrue("${f.path} がありません", f.exists())
+        assertTrue("${f.path} 不存在", f.exists())
         return f
     }
 

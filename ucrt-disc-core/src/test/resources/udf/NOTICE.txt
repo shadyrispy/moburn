@@ -7,3 +7,6 @@ https://www.apache.org/licenses/LICENSE-2.0
 
 - iso_test_udf_only_v102.iso: UDF 1.02, single file
 - small_only_udf_260.iso: UDF 2.60, directories and files
+
+desktop_bridge_udf150.iso was generated locally with macOS hdiutil
+(makehybrid -udf -iso -joliet) and is not from the project above.

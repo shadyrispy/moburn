@@ -28,16 +28,16 @@ class IsoRoundTripTest {
         root.add(
             IsoDir("docs").addAll(
                 listOf(
-                    IsoFile("読み方.txt", 1_700_000_000, 6, BytesIsoSource(bytes("hello\n"))),
+                    IsoFile("读法.txt", 1_700_000_000, 6, BytesIsoSource(bytes("hello\n"))),
                     IsoFile("a-very-long-file-name-for-rock-ridge.txt", 1_700_000_001, 5, BytesIsoSource(bytes("rock\n"))),
                 ),
             ),
         )
-        root.add(IsoDir("空フォルダ"))
+        root.add(IsoDir("空文件夹"))
         root.add(IsoFile("empty.bin", 1_700_000_002, 0, BytesIsoSource(ByteArray(0))))
         root.add(IsoFile("same.txt", 1_700_000_003, 3, BytesIsoSource(bytes("one"))))
         root.add(IsoFile("same.txt.bak", 1_700_000_004, 3, BytesIsoSource(bytes("two"))))
-        root.add(IsoFile("日本語のファイル名.txt", 1_700_000_005, 9, BytesIsoSource(bytes("日本語"))))
+        root.add(IsoFile("中文文件名.txt", 1_700_000_005, 9, BytesIsoSource(bytes("中文名"))))
         return root
     }
 
@@ -53,13 +53,13 @@ class IsoRoundTripTest {
             val got = IsoReader.read(dev, 0)
             val docs = got.resolve("docs") as IsoDir
             assertNotNull(docs)
-            assertTrue(got.resolve("空フォルダ") is IsoDir)
-            assertArrayEquals(bytes("hello\n"), readFile(dev, docs.resolve("読み方.txt") as IsoFile))
+            assertTrue(got.resolve("空文件夹") is IsoDir)
+            assertArrayEquals(bytes("hello\n"), readFile(dev, docs.resolve("读法.txt") as IsoFile))
             assertArrayEquals(
                 bytes("rock\n"),
                 readFile(dev, docs.resolve("a-very-long-file-name-for-rock-ridge.txt") as IsoFile),
             )
-            assertArrayEquals(bytes("日本語"), readFile(dev, got.resolve("日本語のファイル名.txt") as IsoFile))
+            assertArrayEquals(bytes("中文名"), readFile(dev, got.resolve("中文文件名.txt") as IsoFile))
             assertEquals(0L, (got.resolve("empty.bin") as IsoFile).size)
         }
     }
@@ -70,27 +70,27 @@ class IsoRoundTripTest {
         SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->
             val root = IsoDir("").addAll(
                 listOf(
-                    IsoDir("日本語フォルダー").add(
+                    IsoDir("中文文件夹").add(
                         IsoFile(
-                            "とても長い日本語のファイル名-for-rock-ridge.txt",
+                            "很长的中文文件名-for-rock-ridge.txt",
                             1_700_000_000,
                             6,
                             BytesIsoSource(bytes("hello\n")),
                         ),
                     ),
-                    IsoFile("ルート.txt", 1_700_000_001, 3, BytesIsoSource(bytes("abc"))),
+                    IsoFile("根目录.txt", 1_700_000_001, 3, BytesIsoSource(bytes("abc"))),
                 ),
             )
             val layout = IsoWriter.plan(root, IsoWriteOptions(0, joliet = false), dev.capacitySectors)
             IsoWriter.write(layout, dev)
 
             val got = IsoReader.read(dev, 0)
-            val dir = got.resolve("日本語フォルダー") as IsoDir
+            val dir = got.resolve("中文文件夹") as IsoDir
             assertArrayEquals(
                 bytes("hello\n"),
-                readFile(dev, dir.resolve("とても長い日本語のファイル名-for-rock-ridge.txt") as IsoFile),
+                readFile(dev, dir.resolve("很长的中文文件名-for-rock-ridge.txt") as IsoFile),
             )
-            assertArrayEquals(bytes("abc"), readFile(dev, got.resolve("ルート.txt") as IsoFile))
+            assertArrayEquals(bytes("abc"), readFile(dev, got.resolve("根目录.txt") as IsoFile))
         }
     }
 
@@ -126,8 +126,8 @@ class IsoRoundTripTest {
         val file = tmp.newFile("joliet.iso")
         SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->
             val root = IsoDir("").add(
-                IsoDir("日本語フォルダー").add(
-                    IsoFile("長い名前.txt", 1_700_000_000, 3, BytesIsoSource(bytes("abc"))),
+                IsoDir("中文文件夹").add(
+                    IsoFile("长名字.txt", 1_700_000_000, 3, BytesIsoSource(bytes("abc"))),
                 ),
             )
             val layout = IsoWriter.plan(
@@ -138,8 +138,8 @@ class IsoRoundTripTest {
             IsoWriter.write(layout, dev)
 
             val got = IsoReader.read(dev, 0)
-            val dir = got.resolve("日本語フォルダー") as IsoDir
-            assertArrayEquals(bytes("abc"), readFile(dev, dir.resolve("長い名前.txt") as IsoFile))
+            val dir = got.resolve("中文文件夹") as IsoDir
+            assertArrayEquals(bytes("abc"), readFile(dev, dir.resolve("长名字.txt") as IsoFile))
         }
     }
 
@@ -222,7 +222,7 @@ class IsoRoundTripTest {
                 ),
             )
             val merged = SessionMerger.merge(oldTree, added)
-            val sessionStart = layout1.totalSectors + 1500 // セッションの lead-in/out/pregap を模擬
+            val sessionStart = layout1.totalSectors + 1500 // 模拟会话的 lead-in/out/pregap
             val layout2 = IsoWriter.plan(merged, IsoWriteOptions(sessionStart), dev.capacitySectors)
             IsoWriter.write(layout2, dev)
             IsoWriter.verify(layout2, dev)

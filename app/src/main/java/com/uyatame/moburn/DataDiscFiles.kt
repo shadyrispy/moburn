@@ -11,24 +11,24 @@ import com.uyatame.ucrt.iso.walkFiles
 import java.io.IOException
 import java.io.InputStream
 
-/** SAF の content URI からファイルを読む */
+/** 从 SAF 的 content URI 读取文件 */
 class ContentIsoSource(
     private val resolver: ContentResolver,
     private val uri: Uri,
     val displayName: String,
 ) : IsoSource {
     override fun open(): InputStream =
-        resolver.openInputStream(uri) ?: throw IOException("開けません: $displayName")
+        resolver.openInputStream(uri) ?: throw IOException("Cannot open: $displayName")
 
     override val identity: String get() = uri.toString()
 }
 
-/** SAF の選択結果を ISO のツリーにする。UI スレッドでは呼ばない */
+/** 把 SAF 的选择结果转换成 ISO 目录树。不要在 UI 线程调用 */
 object DataDiscFiles {
     private const val MAX_DEPTH = 64
-    private const val MAX_FILE = 0xFFFF_FFFFL // ISO9660 の 1 extent 上限
+    private const val MAX_FILE = 0xFFFF_FFFFL // ISO9660 单个 extent 的上限
 
-    /** 単体のファイルを root に足す。同名は " (2)" を付けて分ける */
+    /** 把单个文件加入 root。同名文件追加 " (2)" 以示区分 */
     fun addFiles(ctx: Context, uris: List<Uri>, root: IsoDir): Int {
         var added = 0
         for (uri in uris) {
@@ -36,7 +36,7 @@ object DataDiscFiles {
             val name = safeName(doc.name ?: uri.lastPathSegment ?: "file", "file")
             if (name.isEmpty() || name == "." || name == "..") continue
             val size = doc.length()
-            if (size > MAX_FILE) throw IOException("4GB を超えるファイルはまだ扱えません: $name")
+            if (size > MAX_FILE) throw IOException("File over 4GB is not supported yet: $name")
             val unique = uniqueName(root, name)
             val mtime = doc.lastModified().let { if (it > 0) it / 1000 else System.currentTimeMillis() / 1000 }
             root.add(IsoFile(unique, mtime, size, ContentIsoSource(ctx.contentResolver, uri, unique)))
@@ -45,7 +45,7 @@ object DataDiscFiles {
         return added
     }
 
-    /** フォルダーを丸ごと root に足す(フォルダー名はそのまま 1 階層になる) */
+    /** 把整个文件夹加入 root（文件夹名原样作为一层目录） */
     fun addFolder(ctx: Context, treeUri: Uri, root: IsoDir): Int {
         val doc = DocumentFile.fromTreeUri(ctx, treeUri) ?: return 0
         val dir = buildDir(ctx, doc, 0, HashSet()) ?: return 0
@@ -62,7 +62,7 @@ object DataDiscFiles {
         depth: Int,
         seen: MutableSet<String>,
     ): IsoDir? {
-        if (depth > MAX_DEPTH) throw IOException("フォルダーが深すぎます(64 階層まで): ${doc.name}")
+        if (depth > MAX_DEPTH) throw IOException("Folder is too deep (up to 64 levels): ${doc.name}")
         if (!seen.add(doc.uri.toString())) return null
         val name = safeName(doc.name ?: "folder", "folder")
         val mtime = doc.lastModified().let { if (it > 0) it / 1000 else System.currentTimeMillis() / 1000 }
@@ -74,7 +74,7 @@ object DataDiscFiles {
                 buildDir(ctx, child, depth + 1, seen)?.let { dir.add(it) }
             } else if (child.isFile) {
                 val size = child.length()
-                if (size > MAX_FILE) throw IOException("4GB を超えるファイルはまだ扱えません: $childName")
+                if (size > MAX_FILE) throw IOException("File over 4GB is not supported yet: $childName")
                 val unique = uniqueName(dir, childName)
                 dir.add(
                     IsoFile(
@@ -89,10 +89,10 @@ object DataDiscFiles {
         return dir
     }
 
-    /** 既存のツリーと衝突しないようにトップレベルを改名して合成する */
+    /** 改名顶层目录以避免与既有目录树冲突后再合并 */
     /**
-     * 既存のツリーに追加する。同じファイル (Content URI / File) は二重に足さない。
-     * 追加できたファイル数とバイト数を返す。
+     * 合并进既有目录树。相同文件（Content URI / File）不会重复添加。
+     * 返回成功添加的文件数与字节数。
      */
     fun mergeUnique(target: IsoDir, added: IsoDir): MergeStats {
         val identities = target.walkFiles().mapNotNull { it.source?.identity }.toMutableSet()

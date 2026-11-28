@@ -7,9 +7,9 @@ import android.os.Build
 import java.util.Locale
 
 /**
- * 表示する文言を、res/values/strings.xml(英語)・res/values-ja/strings.xml(日本語)から表示言語に合わせて読む(日本語以外の環境では英語)。
- * 画面だけでなく、再生エンジンや取り込みの処理からも使えるように、アプリの Context を持っておく。
- * 文言のファイルは core/src/main/res にあり、アプリ(app)と古い Android 向けのアプリ(legacy)の両方で使う
+ * 按当前语言从 res/values/strings.xml（英语）和 res/values-zh-rCN/strings.xml（中文）读取文案；
+ * 其他语言环境回退到英语。保留应用 Context，供界面和引擎处理共用。
+ * 文案文件位于 ucrt-disc-core/src/main/res，由 app 使用。
  */
 object Strings {
     private lateinit var app: Context
@@ -19,11 +19,11 @@ object Strings {
         app = ctx.applicationContext
     }
 
-    /** 今の表示言語(Locale.getDefault())の Resources。アプリ別の言語設定にも合わせる */
+    /** 当前显示语言（Locale.getDefault()）的 Resources，也匹配应用内语言设置 */
     fun res(): Resources {
         val loc = Locale.getDefault()
         cached?.let { if (it.first == loc) return it.second }
-        // 言語を指定した Resources は Android 4.2 から。それより前は、アプリの Resources(端末の言語)を使う
+        // 指定语言的 Resources 从 Android 4.2 开始支持；更早版本使用应用 Resources（系统语言）
         val r = if (Build.VERSION.SDK_INT >= 17) {
             val conf = Configuration(app.resources.configuration)
             conf.setLocale(loc)
@@ -36,8 +36,8 @@ object Strings {
     }
 }
 
-/** 文言を読む */
+/** 读取文案 */
 fun S(id: Int): String = Strings.res().getString(id)
 
-/** 値を埋め込んだ文言を読む(strings.xml では %1$s のように書く) */
+/** 读取带占位符的文案（strings.xml 中写成 %1$s） */
 fun S(id: Int, vararg args: Any?): String = Strings.res().getString(id, *args)

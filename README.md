@@ -3,9 +3,11 @@
 Android 上用外接 USB 光驱刻录和读取数据光盘的应用。
 
 - 写入 CD-R / DVD-R / DVD-RW（ISO9660 Level 3 + Joliet + Rock Ridge，多会话；DVD-RW 支持快速/完整擦除和追记）
-- 读取数据盘：ISO9660、UDF 2.50/2.60（Metadata）和 HFS+（APM/GPT）
+- 写入格式可选 ISO9660、ISO+UDF bridge、UDF 1.02 / 2.01 / 2.50、UDF VAT（UDF 2.50 为 Metadata Partition）
+- 读取数据盘：ISO9660、UDF 1.02–2.60（含 Metadata）、HFS+/HFSX 和 HFS classic（APM/裸卷、extents overflow、资源叉 sidecar）
+- 介质：CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+R DL / DVD-RAM / BD-R / BD-RE（BD/DVD-RAM/+DL 尚无实机验证）
 - 刻录队列、写入选项、进度和结果；选择文件/文件夹通过系统文件选择器
-- 深色界面、中文/日文/英文
+- 深色界面、中文/英文
 
 应用 ID 为 `com.esc.moburn`（这是新应用；旧的 UCRT 数据版不会覆盖更新，数据也不继承）。
 
@@ -21,13 +23,14 @@ mise install
 mise run test                       # app + ucrt-disc-core 单元测试
 ```
 
-`keystore.properties` 不提交到 Git；格式见 `keystore.properties.example`。上架签名和国内商店清单见 [docs/RELEASE.md](docs/RELEASE.md)。
+`keystore.properties`、签名文件和上架材料不提交到 Git；release 构建需要本机签名配置。
 
 ## 代码结构
 
 - `app/`：数据光盘 App（`com.uyatame.moburn`）
 - `ucrt-disc-core/`：数据盘读写引擎（`com.uyatame.ucrt`，来自 UCRT core 的 ISO/UDF/HFS+/USB/刻录部分）
-- `design/`：标识、应用图标和商店素材
+- `design/`：标识、应用图标和品牌设计
+- 数据盘格式与 UDF 开发计划：[docs/ROADMAP.md](docs/ROADMAP.md)
 
 ## 许可证
 

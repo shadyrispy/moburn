@@ -62,11 +62,13 @@ class DataMainActivity : ComponentActivity() {
         handleDebugIntent(intent)
     }
 
-    /** adb からの実機テスト用。デバッグビルド以外では何もしない */
+    /** 供 adb 实机测试用。非调试构建下不做任何事 */
     private fun handleDebugIntent(i: Intent?) {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         when (i?.action) {
             ACTION_DEBUG_BURN -> vm.debugQueueAndBurn(testWrite = i.getBooleanExtra("test", false))
+            ACTION_DEBUG_RAW_BURN -> vm.debugBurnRawImage(i.getStringExtra("path") ?: "")
+            ACTION_DEBUG_CLOSE -> vm.debugCloseEmptyTrack()
             ACTION_DEBUG_ERASE -> vm.eraseDisc(quick = !i.getBooleanExtra("full", false))
             ACTION_DEBUG_REPAIR -> vm.repairDisc()
             ACTION_DEBUG_QUEUE -> vm.debugQueueFiles(i.getIntExtra("count", 6))
@@ -76,6 +78,8 @@ class DataMainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_DEBUG_BURN = "com.uyatame.moburn.DEBUG_BURN"
+        const val ACTION_DEBUG_RAW_BURN = "com.uyatame.moburn.DEBUG_RAW_BURN"
+        const val ACTION_DEBUG_CLOSE = "com.uyatame.moburn.DEBUG_CLOSE"
         const val ACTION_DEBUG_ERASE = "com.uyatame.moburn.DEBUG_ERASE"
         const val ACTION_DEBUG_REPAIR = "com.uyatame.moburn.DEBUG_REPAIR"
         const val ACTION_DEBUG_QUEUE = "com.uyatame.moburn.DEBUG_QUEUE"
@@ -83,10 +87,10 @@ class DataMainActivity : ComponentActivity() {
     }
 }
 
-/** 既存 UI と同じ余白の考え方。このアプリは systemBars を外側で確保しているので 0。 */
+/** 与既有 UI 相同的留白思路。本应用已在外层预留 systemBars，因此为 0。 */
 fun barInset(): Dp = 0.dp
 
-/** 書き込み中だけ出す前面サービス(アプリが裏に回っても止まりにくくする) */
+/** 仅在写入时启动的前台服务（应用退到后台也不容易被杀掉） */
 class DataBurnService : Service() {
     companion object {
         private const val ID = 41
@@ -96,8 +100,8 @@ class DataBurnService : Service() {
 
         fun start(ctx: Context, text: String) = send(ctx, text, 0)
 
-        // 進捗のたびに startForegroundService を呼ぶと、パケットごとにサービスが
-        // 起動し直される。開始済みの通知を直接更新する。
+        // 每次进度都调用 startForegroundService 的话，服务会被逐个包重新
+        // 启动一遍。这里直接更新已启动的通知。
         fun update(ctx: Context, text: String, pct: Int) {
             runCatching { NotificationManagerCompat.from(ctx).notify(ID, buildNotification(ctx, text, pct)) }
         }

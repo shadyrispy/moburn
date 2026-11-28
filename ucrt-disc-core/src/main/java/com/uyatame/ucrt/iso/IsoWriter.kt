@@ -9,14 +9,14 @@ import java.util.IdentityHashMap
 import java.util.Locale
 
 /**
- * ISO9660 Level 3 + Joliet + Rock Ridge の単一セッションを書く。
+ * 写入 ISO9660 Level 3 + Joliet + Rock Ridge 的单会话。
  *
- * マルチセッションでは、既存ファイルの extent をそのまま参照し、ディレクトリだけを
- * 新しいセッションに作り直す(ディレクトリのメタデータは小さいので、この方が単純で安全)。
- * 新しいファイルのデータだけを新セッションの後ろに追加する。
+ * 多会话时直接引用既有文件的 extent，只把目录在新会话中重建
+ * （目录的元数据很小，这样做更简单也更安全）。
+ * 只把新文件的数据追加到新会话的后面。
  */
 class IsoWriteOptions(
-    /** 新しいセッションの先頭 LBA(空盤は 0)。PVD は sessionStart + 16 に置く */
+    /** 新会话的起始 LBA（空盘为 0）。PVD 放在 sessionStart + 16 */
     val sessionStart: Long,
     val volumeId: String = "UCRT_DATA",
     val applicationId: String = "UCRT",
@@ -26,9 +26,9 @@ class IsoWriteOptions(
     val joliet: Boolean = true,
     val verify: Boolean = false,
     /**
-     * DVD-RW (restricted overwrite) / DVD+RW は 32 KiB 単位でしか書けない。
-     * 16 を指定すると、新規ファイルの位置と書き込みの切れ目を 16 セクターにそろえる。
-     * 1 なら従来どおり(CD-R / DVD-R 用)。
+     * DVD-RW (restricted overwrite) / DVD+RW 只能以 32 KiB 单位写入。
+     * 指定 16 时，新文件的位置与写入的断点对齐到 16 扇区。
+     * 为 1 时照旧（用于 CD-R / DVD-R）。
      */
     val packetSectors: Int = 1,
 )
@@ -39,13 +39,13 @@ class PlacedFile(val file: IsoFile, val lba: Long)
 
 class IsoLayout internal constructor(
     val sessionStart: Long,
-    /** このセッションを含む盤の終端 LBA(排他) */
+    /** 包含此会话的盘的末端 LBA（不含） */
     val totalSectors: Long,
     internal val metadata: List<MetadataBlock>,
     internal val files: List<PlacedFile>,
     val warnings: List<String>,
     val volumeId: String,
-    /** 書き込みの切れ目(セクター)。DVD-RW RO / DVD+RW は 16(32 KiB) */
+    /** 写入断点（扇区）。DVD-RW RO / DVD+RW 为 16（32 KiB） */
     val packetSectors: Int = 1,
 ) {
     val sessionSectors: Long get() = totalSectors - sessionStart
@@ -72,46 +72,46 @@ object IsoWriter {
         dirPlans.add(rootPlan)
         dirByNode[root] = rootPlan
 
-        // 幅優先でディレクトリと子の名前を決める
+        // 以广度优先确定目录与子项的名称
         var index = 0
         while (index < dirPlans.size) {
             val plan = dirPlans[index++]
             val usedIso = HashSet<String>()
             val usedJoliet = HashSet<String>()
-            usedIso.add("") // 空き名は使わない
+            usedIso.add("") // 不使用空名称
             val children = plan.dir.sortedChildren()
 
             for (child in children) {
                 when (child) {
                     is IsoDir -> {
                         if (child.name.isEmpty() || child.name == "." || child.name == "..") {
-                            throw IOException("使えないディレクトリ名です: '${child.name}'")
+                            throw IOException("invalid directory name: '${child.name}'")
                         }
                         if (child === plan.dir) throw IOException("directory loop: ${child.name}")
-                        if (dirByNode.containsKey(child)) throw IOException("ディレクトリが循環しています: ${child.name}")
+                        if (dirByNode.containsKey(child)) throw IOException("directory is cyclic: ${child.name}")
                         val depth = plan.depth + 1
-                        if (depth > 64) throw IOException("ディレクトリが深すぎます(64 階層まで): ${child.name}")
+                        if (depth > 64) throw IOException("directory is too deep (max 64 levels): ${child.name}")
                         val isoId = uniqueDirId(child.name, usedIso)
                         val jolietId = uniqueJolietName(child.name, usedJoliet)
                         val dp = DirPlan(child, plan, isoId.second, jolietId, 0, 0, depth)
                         plan.subdirs.add(dp)
                         dirPlans.add(dp)
                         dirByNode[child] = dp
-                        if (child.name.length > 64) warnings.add("Joliet 名が長いため短縮: ${child.name}")
+                        if (child.name.length > 64) warnings.add("Joliet name truncated because it is too long: ${child.name}")
                     }
 
                     is IsoFile -> {
                         if (child.name.isEmpty() || child.name == "." || child.name == "..") {
-                            throw IOException("使えないファイル名です: '${child.name}'")
+                            throw IOException("invalid file name: '${child.name}'")
                         }
                         if (child.size > 0xFFFF_FFFFL) {
                             throw IOException(
-                                "4GB を超えるファイルはまだ書き込めません: ${child.name} (${child.size} bytes)",
+                                "files over 4GB cannot be written yet: ${child.name} (${child.size} bytes)",
                             )
                         }
-                        if (!seenFiles.add(child)) throw IOException("同じファイルが複数の場所にあります: ${child.name}")
+                        if (!seenFiles.add(child)) throw IOException("same file appears in multiple places: ${child.name}")
                         if (child.isNew && child.source == null) {
-                            throw IOException("新しいファイルに読み取り元がありません: ${child.name}")
+                            throw IOException("new file has no source: ${child.name}")
                         }
                         val isoId = uniqueFileId(child.name, usedIso).second
                         val jolietId = uniqueJolietName(child.name, usedJoliet)
@@ -119,7 +119,7 @@ object IsoWriter {
                         plan.files.add(fp)
                         filePlans.add(fp)
                         fileByNode[child] = fp
-                        if (child.name.length > 64) warnings.add("Joliet 名が長いため短縮: ${child.name}")
+                        if (child.name.length > 64) warnings.add("Joliet name truncated because it is too long: ${child.name}")
                     }
 
                     else -> throw IOException("unknown ISO node")
@@ -127,14 +127,14 @@ object IsoWriter {
             }
         }
 
-        if (dirPlans.size > 0xFFFF) throw IOException("ディレクトリが多すぎます: ${dirPlans.size}")
-        // パステーブルの番号(幅優先の順)
+        if (dirPlans.size > 0xFFFF) throw IOException("too many directories: ${dirPlans.size}")
+        // 路径表的编号（广度优先的顺序）
         dirPlans.forEachIndexed { i, dp ->
             dp.isoNumber = i + 1
             dp.jolietNumber = i + 1
         }
 
-        // レコードの長さを先に決める(extent の値は長さに影響しない)
+        // 先确定记录的长度（extent 的值不影响长度）
         for (dp in dirPlans) {
             dp.isoRecords = buildSpecs(dp, dirByNode, fileByNode, joliet = false)
             dp.jolietRecords = if (opt.joliet) buildSpecs(dp, dirByNode, fileByNode, joliet = true) else emptyList()
@@ -149,7 +149,7 @@ object IsoWriter {
             } else 0
         }
 
-        // パステーブルの実サイズ(セクターには切り上げて配置するが、サイズ欄は実バイト数)
+        // 路径表的实际大小（放置时向上取整到扇区，但大小字段是实际字节数）
         val isoPathSize = dirPlans.sumOf { pathRecordSize(it.isoId.size) }.toLong()
         val jolietPathSize = if (opt.joliet) dirPlans.sumOf { pathRecordSize(it.jolietId.size) }.toLong() else 0
 
@@ -179,29 +179,29 @@ object IsoWriter {
             }
         }
 
-        // 新規ファイルの extent。既存ファイルは読み込んだ位置を保持する
+        // 新文件的 extent。既有文件保持读取到的位置
         for (dp in dirPlans) {
             for (fp in dp.files.sortedBy { it.isoId.joinToString("") { b -> "%02x".format(b) } }) {
                 if (fp.file.isNew) {
-                    // 空ファイルの extent は 0 にする(空の File Section の慣例)
+                    // 空文件的 extent 置为 0（空 File Section 的惯例）
                     if (fp.file.size == 0L) {
                         fp.file.extent = 0L
                     } else {
-                        // 32 KiB パケットの盤では、ファイルの先頭も切れ目にそろえる
+                        // 32 KiB 数据包的盘上，文件开头也对齐到断点
                         next = alignUp(next, packet)
                         fp.file.extent = next
                         next += sectorsFor(fp.file.size)
                     }
                 } else {
                     if (fp.file.size > 0 && fp.file.extent <= 0) {
-                        throw IOException("既存ファイルの位置が不明です: ${fp.file.name}")
+                        throw IOException("existing file position is unknown: ${fp.file.name}")
                     }
                     val end = fp.file.extent + sectorsFor(fp.file.size)
-                    // 相対レイアウト(sessionStart=0)では旧ファイルを配置しないので重ならない
+                    // 相对布局（sessionStart=0）不放置旧文件，因此不会重叠
                     if (opt.sessionStart > 0 && end > opt.sessionStart) {
                         throw IOException(
-                            "既存ファイルが新しいセッションと重なります: ${fp.file.name} " +
-                                "(末 ${end} > セッション開始 ${opt.sessionStart})",
+                            "existing file overlaps the new session: ${fp.file.name} " +
+                                "(end ${end} > session start ${opt.sessionStart})",
                         )
                     }
                 }
@@ -211,11 +211,11 @@ object IsoWriter {
         val total = alignUp(next, packet)
         if (total > capacitySectors) {
             throw IOException(
-                "容量が足りません: 必要 $total セクター(セッション開始 ${opt.sessionStart})、盤 $capacitySectors セクター",
+                "not enough capacity: need $total sectors (session start ${opt.sessionStart}), disc has $capacitySectors sectors",
             )
         }
 
-        // 実データ(extent 確定後)を作る
+        // 生成实际数据（extent 确定之后）
         for (dp in dirPlans) {
             dp.isoData = buildDirectory(dp, dirByNode, fileByNode, joliet = false, rockRidge = opt.rockRidge)
             if (opt.joliet) dp.jolietData = buildDirectory(dp, dirByNode, fileByNode, joliet = true, rockRidge = false)
@@ -256,30 +256,30 @@ object IsoWriter {
     }
 
     /**
-     * 上書き可能な盤(DVD-RW RO / DVD+RW)で、新しいセッションの巻描述符を
-     * 盤の先頭(LBA 16)へコピーする。旧ファイルの実データはそのまま残る。
+     * 在可覆写的盘（DVD-RW RO / DVD+RW）上，把新会话的卷描述符
+     * 复制到盘的开头（LBA 16）。旧文件的实际数据原样保留。
      */
     fun copyVolumeDescriptors(device: SectorDevice, sessionStart: Long, sectors: Int = 16) {
-        require(device.blockSize == SECTOR) { "ISO の書き込みは 2048 バイトセクターが必要です" }
-        require(sessionStart > 0) { "コピー元のセッション開始位置が不正です: $sessionStart" }
+        require(device.blockSize == SECTOR) { "writing ISO requires 2048-byte sectors" }
+        require(sessionStart > 0) { "invalid source session start: $sessionStart" }
         val d = device.read(sessionStart + 16, sectors)
         device.write(16, d)
         device.sync()
     }
 
     /**
-     * 書き込み前の読み取り確認。開けない/空のファイルを早期に見つけ、盤を無駄にしない。
-     * 全体の長さまでは読まない(実際の長さは書き込み時に照合する)。
+     * 写入前的读取确认。尽早发现打不开/空的文件，避免浪费盘面。
+     * 不读取整个长度（实际长度在写入时核对）。
      */
     fun preflight(root: IsoDir, check: () -> Unit = {}) {
         for (f in root.walkFiles()) {
             if (!f.isNew) continue
             check()
-            val src = f.source ?: throw IOException("読み取り元がありません: ${f.name}")
+            val src = f.source ?: throw IOException("no source: ${f.name}")
             src.open().use { input ->
                 val first = input.read()
-                if (f.size > 0 && first < 0) throw IOException("ファイルが空です: ${f.name}")
-                if (f.size == 0L && first >= 0) throw IOException("ファイルの大きさが変わりました: ${f.name}")
+                if (f.size > 0 && first < 0) throw IOException("file is empty: ${f.name}")
+                if (f.size == 0L && first >= 0) throw IOException("file size changed: ${f.name}")
             }
         }
     }
@@ -291,7 +291,7 @@ object IsoWriter {
         check: () -> Unit = {},
         onDataWritten: () -> Unit = {},
     ) {
-        require(device.blockSize == SECTOR) { "ISO の書き込みは 2048 バイトセクターが必要です" }
+        require(device.blockSize == SECTOR) { "writing ISO requires 2048-byte sectors" }
         var next = layout.sessionStart
         val total = (layout.totalSectors - layout.sessionStart).coerceAtLeast(1)
         val packet = layout.packetSectors.coerceAtLeast(1)
@@ -305,8 +305,8 @@ object IsoWriter {
         }
 
         if (packet > 1) {
-            // DVD-RW RO / DVD+RW: 32 KiB の切れ目でしか書けない。
-            // メタデータとその間の 0 を 1 つのバッファーにまとめ、パケット単位で書く。
+            // DVD-RW RO / DVD+RW: 只能以 32 KiB 的断点写入。
+            // 把元数据与其间的 0 合并进一个缓冲区，按数据包为单位写入。
             val metaEnd = layout.metadata.maxOfOrNull { it.lba + it.data.size / device.blockSize }
                 ?: layout.sessionStart
             if (metaEnd > layout.sessionStart) {
@@ -377,10 +377,10 @@ object IsoWriter {
         check: () -> Unit = {},
         onProgress: (Float) -> Unit = {},
     ) {
-        require(device.blockSize == SECTOR) { "ISO の読み返しは 2048 バイトセクターが必要です" }
+        require(device.blockSize == SECTOR) { "verifying ISO requires 2048-byte sectors" }
         val pvd = device.read(layout.sessionStart + 16, 1)
         if (String(pvd, 1, 5, Charsets.US_ASCII) != "CD001") {
-            throw IOException("PVD が見つかりません")
+            throw IOException("PVD not found")
         }
         val totalBytes = layout.files.filter { it.file.isNew }.sumOf { it.file.size }
         var doneBytes = 0L
@@ -398,12 +398,12 @@ object IsoWriter {
                     var off = 0
                     while (off < n) {
                         val r = input.read(buf, off, n - off)
-                        if (r < 0) throw EOFException("verify: ${pf.file.name} が短くなっています")
+                        if (r < 0) throw EOFException("verify: ${pf.file.name} is now shorter")
                         off += r
                     }
                     var i = 0
                     while (i < n) {
-                        if (got[i] != buf[i]) throw IOException("verify 失敗: ${pf.file.name} LBA $lba")
+                        if (got[i] != buf[i]) throw IOException("verify failed: ${pf.file.name} LBA $lba")
                         i++
                     }
                     left -= n
@@ -411,7 +411,7 @@ object IsoWriter {
                     if (totalBytes > 0) onProgress((doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f))
                     lba += wantBlocks
                 }
-                if (input.read() >= 0) throw IOException("verify: ${pf.file.name} が長くなっています")
+                if (input.read() >= 0) throw IOException("verify: ${pf.file.name} is now longer")
             }
         }
         onProgress(1f)
@@ -429,7 +429,7 @@ object IsoWriter {
         val total = pf.file.size
         if (total == 0L) {
             src.open().use { input ->
-                if (input.read() >= 0) throw IOException("${pf.file.name} が読み込み中に大きくなりました")
+                if (input.read() >= 0) throw IOException("${pf.file.name} grew during reading")
             }
             return
         }
@@ -444,11 +444,11 @@ object IsoWriter {
                 var off = 0
                 while (off < n) {
                     val r = input.read(buf, off, n - off)
-                    if (r < 0) throw EOFException("${pf.file.name} が途中で終わりました")
+                    if (r < 0) throw EOFException("${pf.file.name} ended prematurely")
                     off += r
                 }
-                // パケットの盤では、最後の半端なデータも 0 で埋めて 1 パケットとして書く。
-                // レイアウト側でファイルの大きさをパケット境界に切り上げてある。
+                // 数据包盘上，最后不满的数据也以 0 填充，作为一个数据包写入。
+                // 布局侧已把文件大小向上取整到数据包边界。
                 val blocks = if (packet > 1) packet else (n + SECTOR - 1) / SECTOR
                 java.util.Arrays.fill(buf, n, blocks * SECTOR, 0)
                 writeChunk(lba, buf, 0, blocks)
@@ -456,7 +456,7 @@ object IsoWriter {
                 lba += blocks
             }
             if (left == 0L && input.read() >= 0) {
-                throw IOException("${pf.file.name} が読み込み中に大きくなりました")
+                throw IOException("${pf.file.name} grew during reading")
             }
         }
     }
@@ -547,7 +547,7 @@ object IsoWriter {
                 ),
             )
         }
-        // "." と ".." の後は、識別子のバイト順(ISO9660 の決まり)
+        // "." 和 ".." 之后按标识符的字节顺序排列（ISO9660 的规定）
         val head = out.take(2)
         val rest = out.drop(2).sortedWith { a, b ->
             val n = minOf(a.name.size, b.name.size)
@@ -626,8 +626,8 @@ object IsoWriter {
             if (rootDot) body.add(spEntry())
             body.add(pxEntry(if (isDir) 0x41ED else 0x81A4, if (isDir) 2 else 1, 0, 0, 0))
             body.add(tfEntry(mtime))
-            // RR + NM。255 バイトに収まらない名前は NM 側だけ短くする
-            // 最後に偶数化のパディングが入る可能性があるので 1 バイト余裕を残す
+            // RR + NM。装不进 255 字节的名称只把 NM 侧缩短
+            // 末尾可能还有偶数化的填充，因此留出 1 字节余量
             val maxName = if (rrName != null && rrName.isNotEmpty()) {
                 (255 - base - (if (rootDot) 7 else 0) - 44 - 12 - 5 - 5 - 1).coerceAtLeast(0)
             } else {
@@ -641,10 +641,10 @@ object IsoWriter {
             }
         }
         val susp = concat(body)
-        if (base + susp.size > 255) throw IOException("ディレクトリレコードが 255 バイトを超えました")
+        if (base + susp.size > 255) throw IOException("directory record exceeds 255 bytes")
         val pad = if (susp.size % 2 == 1) 1 else 0
         val out = ByteArray(base + susp.size + pad)
-        if (out.size > 255) throw IOException("ディレクトリレコードが 255 バイトを超えました")
+        if (out.size > 255) throw IOException("directory record exceeds 255 bytes")
         out[0] = out.size.toByte()
         out[1] = 0
         both32(extent).copyInto(out, 2)
@@ -736,7 +736,7 @@ object IsoWriter {
         d[6] = 1
         if (joliet) ucs2(d, 8, 32, "UCRT") else ascii(d, 8, 32, "UCRT")
         if (joliet) ucs2(d, 40, 32, opt.volumeId) else ascii(d, 40, 32, opt.volumeId)
-        // 72-79 は未使用、80-87 が Volume Space Size(8 バイト、両端表現)
+        // 72-79 未使用，80-87 是 Volume Space Size（8 字节、两端表示）
         both32(total).copyInto(d, 80)
         if (joliet) {
             "%/E".toByteArray(Charsets.US_ASCII).copyInto(d, 88)
@@ -878,7 +878,7 @@ object IsoWriter {
         return b.toString()
     }
 
-    /** UTF-8 の途中で切らないように max バイト以下へ切り詰める */
+    /** 截断到 max 字节以内，避免在 UTF-8 字符中间截断 */
     private fun truncateUtf8(bytes: ByteArray, max: Int): ByteArray {
         if (bytes.size <= max) return bytes
         var n = max.coerceAtLeast(0)
@@ -902,7 +902,7 @@ object IsoWriter {
 
     private fun ucs2(d: ByteArray, off: Int, len: Int, s: String) {
         java.util.Arrays.fill(d, off, off + len, ' '.code.toByte())
-        // UCS-2 の空白は 0x00 0x20。偶数位置に 0x00、奇数位置に 0x20
+        // UCS-2 的空格是 0x00 0x20。偶数位置放 0x00，奇数位置放 0x20
         var i = off
         while (i + 1 < off + len) {
             d[i] = 0

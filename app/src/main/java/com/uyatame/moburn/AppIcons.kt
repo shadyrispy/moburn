@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** データ光盘アプリで使う最小限のアイコン */
+/** 数据光盘应用使用的最小图标集 */
 object AppIcons {
     private fun icon(name: String, path: String, evenOdd: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)

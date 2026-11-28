@@ -1,17 +1,22 @@
-# ビルド成果物
+# 构建产物
 build/
 app/build/
 .gradle/
 *.apk
 *.aab
 
-# 端末ごとの設定(公開しない)
+# 本机配置（不公开）
 local.properties
 keystore.properties
 *.jks
 *.keystore
 
-# エディタ
+# 上架材料 / 发布清单 / 签名示例（不推送）
+design/store/
+docs/RELEASE.md
+keystore.properties.example
+
+# 编辑器
 .idea/
 *.iml
 .DS_Store

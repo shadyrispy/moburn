@@ -52,6 +52,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,14 +93,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.uyatame.ucrt.burn.DataDiscState
+import com.uyatame.ucrt.burn.DataFilesystem
 import com.uyatame.ucrt.iso.IsoDir
 import com.uyatame.ucrt.iso.IsoFile
 
 const val TAB_DATA = 7
 
 /**
- * データディスクの専用画面。音楽 CD の画面とは分けて、盤の状態・入れる内容・
- * 書き込みオプション・進み具合を一続きに扱う。
+ * 数据光盘的专用界面。与音乐 CD 界面分开，把盘片状态、要写入的内容、
+ * 写入选项和进度作为一个连续的整体来处理。
  */
 @Composable
 fun DataScreen(vm: DataViewModel) {
@@ -125,6 +127,7 @@ fun DataScreen(vm: DataViewModel) {
     var verify by remember { mutableStateOf(true) }
     var finalize by remember { mutableStateOf(false) }
     var testWrite by remember { mutableStateOf(false) }
+    var filesystem by remember { mutableStateOf(DataFilesystem.UDF_BRIDGE) }
     val density = LocalDensity.current
     var bottomBarPx by remember { mutableIntStateOf(0) }
 
@@ -148,6 +151,8 @@ fun DataScreen(vm: DataViewModel) {
     val canWrite = vm.dataBurnHasItems && vm.dataBurnCount > 0 &&
         state != null && state.supported && state.writable &&
         (state.status == 0 || state.appendable)
+    val effectiveFilesystem =
+        if (state?.appendable == true || state?.overwrite == true) DataFilesystem.ISO9660 else filesystem
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -185,7 +190,7 @@ fun DataScreen(vm: DataViewModel) {
             } else {
                 QueueHeader(vm, onAdd = { showPick = true })
                 Spacer(Modifier.height(8.dp))
-                // ファイルが増えるにつれて伸び、下の書き込みバーの手前まで来たら中でスクロールする。
+                // 随文件增多而变高，碰到下方写入栏时改为在列表内部滚动。
                 QueueList(
                     vm,
                     Modifier.weight(1f, fill = false),
@@ -209,6 +214,7 @@ fun DataScreen(vm: DataViewModel) {
             verify = verify,
             finalize = finalize,
             testWrite = testWrite,
+            filesystem = effectiveFilesystem,
             onOptions = { showOptions = true },
             onWrite = {
                 val ow = state?.overwrite == true
@@ -216,12 +222,13 @@ fun DataScreen(vm: DataViewModel) {
                     finalize = if (ow) false else finalize,
                     testWrite = if (ow) false else testWrite,
                     verify = verify,
+                    filesystem = effectiveFilesystem,
                 )
             },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomBarPx = it.height },
         )
 
-        // 書き込みパネルの高さは変えず、その上に標準の矩形ポップアップを出す。
+        // 不改变写入面板的高度，在其上方显示标准的矩形弹出框。
         if (vm.dataBurnMessage.isNotEmpty() && vm.dataBurnResult == null) {
             ErrorPopup(
                 message = vm.dataBurnMessage,
@@ -243,8 +250,14 @@ fun DataScreen(vm: DataViewModel) {
             verify = verify,
             finalize = finalize,
             testWrite = testWrite,
+            filesystem = effectiveFilesystem,
             overwrite = state?.overwrite == true,
+            appendable = state?.appendable == true,
             onVerify = { verify = it },
+            onFilesystem = {
+                filesystem = it
+                if (it != DataFilesystem.ISO9660) testWrite = false
+            },
             onFinalize = { finalize = it },
             onTest = {
                 testWrite = it
@@ -414,7 +427,7 @@ private fun DiscHero(
             .border(1.dp, colors.outline.copy(alpha = 0.55f), shape)
             .padding(18.dp),
     ) {
-        // ドライブ名の行に状態をまとめ、容量は円盤の右側へ寄せて縦を詰める。
+        // 状态汇总在光驱名一行里，容量靠圆盘右侧摆放以压缩纵向空间。
         Row(verticalAlignment = Alignment.CenterVertically) {
             DiscRing(ratio, active = state != null)
             Spacer(Modifier.width(14.dp))
@@ -611,10 +624,10 @@ private fun StatusPill(state: DataDiscState) {
         !state.supported -> S(R.string.data_disc_status_unsupported) to colors.error
         state.status == 0 -> S(R.string.data_disc_status_blank) to colors.primary
         state.overwrite -> S(R.string.data_disc_status_appendable) to colors.secondary
-        // 空の予約トラックが残っているだけなら、そのまま追記できる。
+        // 只是残留了空的预留轨道时，可以直接追加写入。
         state.resumable -> S(R.string.data_disc_status_appendable) to colors.primary
-        // このドライブは閉じた追記可能セッションを lastSessionState=0 と返す。
-        // ファイルシステムが読めるなら未完成扱いにしない。
+        // 该光驱会把已关闭的可追加会话报告为 lastSessionState=0。
+        // 只要文件系统还能读，就不当作未完成处理。
         state.status == 1 &&
             (state.lastSessionState == 1 || state.lastSessionState == 2 ||
                 (state.lastSessionState == 0 && state.filesystem.isEmpty())) ->
@@ -1111,6 +1124,7 @@ private fun BottomDock(
     verify: Boolean,
     finalize: Boolean,
     testWrite: Boolean,
+    filesystem: DataFilesystem,
     onOptions: () -> Unit,
     onWrite: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1126,10 +1140,11 @@ private fun BottomDock(
         else -> S(R.string.data_disc_write)
     }
     val onOff = { b: Boolean -> if (b) S(R.string.data_disc_on) else S(R.string.data_disc_off) }
+    val formatText = formatLabel(filesystem)
     val options = if (overwrite) {
-        S(R.string.data_disc_verify) + " " + onOff(verify) + " · " + S(R.string.data_disc_grow_short)
+        formatText + " · " + S(R.string.data_disc_verify) + " " + onOff(verify) + " · " + S(R.string.data_disc_grow_short)
     } else {
-        S(R.string.data_disc_verify) + " " + onOff(verify) + " · " +
+        formatText + " · " + S(R.string.data_disc_verify) + " " + onOff(verify) + " · " +
             S(R.string.data_disc_finalize) + " " + onOff(finalize) +
             if (testWrite) " · " + S(R.string.data_disc_test_write_short) else ""
     }
@@ -1464,8 +1479,11 @@ private fun WriteOptionsDialog(
     verify: Boolean,
     finalize: Boolean,
     testWrite: Boolean,
+    filesystem: DataFilesystem,
     overwrite: Boolean,
+    appendable: Boolean,
     onVerify: (Boolean) -> Unit,
+    onFilesystem: (DataFilesystem) -> Unit,
     onFinalize: (Boolean) -> Unit,
     onTest: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -1476,6 +1494,35 @@ private fun WriteOptionsDialog(
         subtitle = if (overwrite) S(R.string.data_disc_grow_note) else S(R.string.data_disc_append_note),
         onDismiss = onDismiss,
     ) {
+        Text(
+            S(R.string.data_disc_format),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        val formats = listOf(
+            DataFilesystem.ISO9660,
+            DataFilesystem.UDF_BRIDGE,
+            DataFilesystem.UDF_1_02,
+            DataFilesystem.UDF_2_01,
+            DataFilesystem.UDF_2_50,
+            DataFilesystem.UDF_VAT,
+        )
+        formats.chunked(3).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                row.forEach { fs ->
+                    FilterChip(
+                        selected = filesystem == fs,
+                        onClick = { onFilesystem(fs) },
+                        enabled = if (fs == DataFilesystem.ISO9660) !overwrite else !overwrite && !appendable,
+                        label = { Text(formatLabel(fs), style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
+            }
+        }
         Surface(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -1500,6 +1547,16 @@ private fun WriteOptionsDialog(
             Text(S(R.string.data_disc_result_done), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+@Composable
+private fun formatLabel(fs: DataFilesystem): String = when (fs) {
+    DataFilesystem.ISO9660 -> S(R.string.data_disc_format_iso)
+    DataFilesystem.UDF_BRIDGE -> S(R.string.data_disc_format_udfbridge)
+    DataFilesystem.UDF_1_02 -> S(R.string.data_disc_format_udf102)
+    DataFilesystem.UDF_2_01 -> S(R.string.data_disc_format_udf201)
+    DataFilesystem.UDF_2_50 -> S(R.string.data_disc_format_udf250)
+    DataFilesystem.UDF_VAT -> S(R.string.data_disc_format_udfvat)
 }
 
 @Composable
@@ -1857,7 +1914,7 @@ private fun sizeText(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** コピー先の初期位置(Download)。開ける端末ではフォルダー選択の手間を減らす */
+/** 复制目标的初始位置（Download）。可打开的设备上省去选择文件夹的麻烦 */
 private fun downloadsTreeUri(): Uri? =
     if (Build.VERSION.SDK_INT >= 26) {
         DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
@@ -1865,7 +1922,7 @@ private fun downloadsTreeUri(): Uri? =
         null
     }
 
-/** 「USB2.0 External ThinkPad ...」のような長い名前から、機種名だけを見せる */
+/** 从「USB2.0 External ThinkPad ...」这类长名称里只显示出机型名 */
 private fun driveDisplayName(name: String): String {
     val marker = "External "
     val i = name.indexOf(marker)
@@ -1876,10 +1933,6 @@ private fun driveDisplayName(name: String): String {
 private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val gpl = remember {
-        runCatching { context.assets.open("licenses/GPL-3.0.txt").bufferedReader().use { it.readText() } }
-            .getOrDefault("")
-    }
     val third = remember {
         runCatching { context.assets.open("licenses/THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() } }
             .getOrDefault("")
@@ -1937,18 +1990,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     )
                     Text(
                         third,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Text(
-                        "GPL-3.0",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
-                    Text(
-                        gpl,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),

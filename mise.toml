@@ -1,13 +1,13 @@
-# ローカルの開発環境(mise)。CI(.github/workflows/build.yml)と同じ JDK 17 でビルドする。
-# Gradle はラッパー(./gradlew)が 8.14.3 を取ってくるので、ここでは固定しない。
+# 本地开发环境（mise）。与 CI（.github/workflows/build.yml）使用相同的 JDK 17 构建。
+# Gradle 由 wrapper（./gradlew）获取 8.14.3，这里不固定版本。
 [tools]
 java = "17.0.2"
 android-sdk = "22.0"
 
-# CI と同じ手順。初回は Gradle・依存関係・FFmpeg の取得で時間がかかる。
+# 与 CI 相同步骤。首次会下载 Gradle、依赖和 FFmpeg，耗时较长。
 [tasks.test]
-description = "移刻/MOBURN App とデータ盘ライブラリの単体テスト"
-# この端末では Maven Central への直結が遅いので、ローカルのミラー設定があれば使う
+description = "移刻/MOBURN App 与数据盘库的单元测试"
+# 本机直连 Maven Central 较慢，若存在本地镜像配置则使用
 run = """
 if [ -f .gradle/init/mirrors.gradle.kts ]; then
   ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:testDebugUnitTest :ucrt-disc-core:testDebugUnitTest
@@ -17,7 +17,7 @@ fi
 """
 
 [tasks.build]
-description = "移刻/MOBURN デバッグ APK のビルド"
+description = "构建移刻/MOBURN 调试 APK"
 run = """
 if [ -f .gradle/init/mirrors.gradle.kts ]; then
   ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:assembleDebug
@@ -26,7 +26,7 @@ else
 fi
 """
 [tasks.release]
-description = "上架用 release APK（keystore.properties が必要）"
+description = "上架用 release APK（需要 keystore.properties）"
 run = """
 if [ -f .gradle/init/mirrors.gradle.kts ]; then
   ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:assembleRelease

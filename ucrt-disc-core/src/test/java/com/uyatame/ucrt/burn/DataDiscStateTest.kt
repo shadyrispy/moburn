@@ -1,10 +1,12 @@
 package com.uyatame.ucrt.burn
 
+import com.uyatame.ucrt.usb.UsbScsiDrive
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** RW 盤の「追記できる / 消去できる」判定 */
+/** RW 盘片「可追加 / 可擦除」的判定 */
 class DataDiscStateTest {
     private fun state(
         profile: Int,
@@ -39,7 +41,7 @@ class DataDiscStateTest {
     @Test
     fun dvdRwRestrictedClosedCanStillGrow() {
         val s = state(DataBurner.DVD_RW_RESTRICTED, 2, overwrite = true)
-        assertTrue("閉じた RO 盤でも追記できる", s.appendable)
+        assertTrue("已关闭的 RO 盘也能追加写入", s.appendable)
         assertTrue(s.writable)
         assertFalse(s.blank)
     }
@@ -48,13 +50,13 @@ class DataDiscStateTest {
     fun dvdRwRestrictedBlankCanWrite() {
         val s = state(DataBurner.DVD_RW_RESTRICTED, 0, overwrite = true)
         assertTrue(s.writable)
-        assertFalse("空盤は追記ではなく新規書き込み", s.appendable)
+        assertFalse("空盘是新写入而非追加", s.appendable)
     }
 
     @Test
     fun cdRwClosedMustBeErasedFirst() {
         val s = state(DataBurner.CD_RW, 2, overwrite = false)
-        assertFalse("閉じた CD-RW は消去が必要", s.writable)
+        assertFalse("已关闭的 CD-RW 需要先擦除", s.writable)
         assertFalse(s.appendable)
         assertTrue(s.canErase)
     }
@@ -64,5 +66,39 @@ class DataDiscStateTest {
         val s = state(DataBurner.CD_RW, 1, overwrite = false)
         assertTrue(s.appendable)
         assertTrue(s.writable)
+    }
+
+    @Test
+    fun dvdRSequentialProfileIsSupported() {
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_R_SEQ, 0))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_R_SEQ, 1))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_R_SEQ, 2))
+        assertEquals("DVD-R", UsbScsiDrive.profileName(DataBurner.DVD_R_SEQ))
+    }
+
+    @Test
+    fun unknownProfileIsNotTreatedAsWritable() {
+        assertFalse(DataBurner.isSupportedProfile(0x001F, 0))
+    }
+
+    @Test
+    fun p2MediaProfilesAreRecognized() {
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_R, 0))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_R_DL, 0))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_RAM, 0))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.BD_R, 0))
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.BD_RE, 0))
+        assertEquals("DVD-RAM", UsbScsiDrive.profileName(DataBurner.DVD_RAM))
+        assertEquals("DVD+R DL", UsbScsiDrive.profileName(DataBurner.DVD_PLUS_R_DL))
+        assertEquals("BD-R", UsbScsiDrive.profileName(DataBurner.BD_R))
+        assertEquals("BD-RE", UsbScsiDrive.profileName(DataBurner.BD_RE))
+    }
+
+    @Test
+    fun rewriteableP2MediaIsWritableWhenBlank() {
+        assertTrue(state(DataBurner.DVD_RAM, 0, overwrite = true).writable)
+        assertTrue(state(DataBurner.BD_RE, 0, overwrite = true).writable)
+        assertTrue(state(DataBurner.BD_R, 0, overwrite = false).writable)
+        assertTrue(state(DataBurner.DVD_PLUS_R_DL, 0, overwrite = false).writable)
     }
 }
