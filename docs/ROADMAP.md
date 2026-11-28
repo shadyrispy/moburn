@@ -208,10 +208,10 @@ N-1        AVDP (reserve)
 | P0-6 | DVD-R 0x0B 修复 | 将 0x0B 加入支持的 profile，补上容量/状态判定测试 | 0.5 天 |
 | P1-1 | UDF 2.01 纯 UDF | EFE、超过 4 GB、文件数多的目录 | 部分完成（multi-extent 已实现，超大实文件待测） |
 | P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 已完成（软件层面，实际超过 4 GB 待测） |
-| P1-3 | HFS+ decmpfs 读取 | 压缩文件的展开、整理 symlink/hardlink 的处理 | 3-5 天 |
+| P1-3 | HFS+ decmpfs 读取 | 压缩文件的展开；symlink/hardlink 已支持 | decmpfs 待实现 |
 | P1-4 | DVD+R 单层 | 添加 profile、实机写入、更新 README | 3-5 天 |
 | P2-1 | UDF 追加写入 / VAT | Virtual Partition/VAT、读取既有树的 append（整体重写） | 已完成（in-place 延期到 P3） |
-| P2-2 | BD / DVD-RAM / +DL | 2.50/2.60 Metadata、BD-RE/DVD-RAM 格式化、profile | 已完成（软件层面，实机跳过） |
+| P2-2 | BD / DVD-RAM / +DL | 2.50/2.60 Metadata（Mirror/Bitmap/32 块分配单元）、BD-RE/DVD-RAM 格式化、profile | 已完成（软件层面，实机跳过） |
 | P2-3 | HFS classic 读取 | 裸 HFS / APM、Catalog、Extents Overflow、resource fork sidecar | 已完成（软件层面） |
 
 ※ 工时为 1 人 + AI 辅助的预估。不包含物理介质的等待时间和驱动器兼容性。
