@@ -83,12 +83,14 @@ class DataDiscStateTest {
 
     @Test
     fun p2MediaProfilesAreRecognized() {
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_RW, 0))
         assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_R, 0))
         assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_R_DL, 0))
         assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_RAM, 0))
         assertTrue(DataBurner.isSupportedProfile(DataBurner.BD_R, 0))
         assertTrue(DataBurner.isSupportedProfile(DataBurner.BD_RE, 0))
         assertEquals("DVD-RAM", UsbScsiDrive.profileName(DataBurner.DVD_RAM))
+        assertEquals("DVD+RW", UsbScsiDrive.profileName(DataBurner.DVD_PLUS_RW))
         assertEquals("DVD+R DL", UsbScsiDrive.profileName(DataBurner.DVD_PLUS_R_DL))
         assertEquals("BD-R", UsbScsiDrive.profileName(DataBurner.BD_R))
         assertEquals("BD-RE", UsbScsiDrive.profileName(DataBurner.BD_RE))

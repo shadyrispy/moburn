@@ -143,6 +143,7 @@ class DataBurner(
         const val DVD_RW_SEQ = 0x0014
         const val DVD_RW_RESTRICTED = 0x0013
         const val DVD_RAM = 0x0012
+        const val DVD_PLUS_RW = 0x001A
         const val DVD_PLUS_R = 0x001B
         /** MMC 的 DVD+R DL 只有 0x002B；0x001C..0x001F 是保留值。 */
         const val DVD_PLUS_R_DL = 0x002B
@@ -159,7 +160,7 @@ class DataBurner(
         private const val BD_DL_CAPACITY = 24_438_784L
 
         private fun isDvdProfile(p: Int) =
-            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, 0x001A, 0x001B, 0x002B) ||
+            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, DVD_PLUS_RW, 0x001B, 0x002B) ||
                 isBdProfile(p)
 
         private fun isBdProfile(p: Int) = p == BD_R || p == BD_R_2 || p == BD_RE
@@ -170,7 +171,7 @@ class DataBurner(
          * 可覆写的 RW 盘即使处于关闭状态（status=2）也能在原地扩展。
          */
         internal fun isSupportedProfile(p: Int, status: Int): Boolean = when (p) {
-            CD_R, DVD_R, DVD_R_SEQ, DVD_RW_SEQ, DVD_RW_RESTRICTED, 0x001A,
+            CD_R, DVD_R, DVD_R_SEQ, DVD_RW_SEQ, DVD_RW_RESTRICTED, DVD_PLUS_RW,
             DVD_RAM, DVD_PLUS_R, DVD_PLUS_R_DL,
             BD_R, BD_R_2, BD_RE,
             -> status in 0..2
@@ -181,11 +182,11 @@ class DataBurner(
 
         /** 可覆写的盘（不增加会话，原地扩展 ISO） */
         private fun isOverwriteProfile(p: Int) =
-            p == DVD_RW_RESTRICTED || p == 0x001A || p == DVD_RAM || p == BD_RE
+            p == DVD_RW_RESTRICTED || p == DVD_PLUS_RW || p == DVD_RAM || p == BD_RE
 
         /** 可擦除（初始化）的盘 */
         private fun isErasableProfile(p: Int) =
-            p == CD_RW || p == DVD_RW_SEQ || p == DVD_RW_RESTRICTED || p == 0x001A ||
+            p == CD_RW || p == DVD_RW_SEQ || p == DVD_RW_RESTRICTED || p == DVD_PLUS_RW ||
                 p == DVD_RAM || p == BD_RE
 
         /** 即使驱动器对空盘的 READ CAPACITY 返回 1，也按盘片类型取常识性的容量 */
@@ -1081,7 +1082,7 @@ class DataBurner(
         try {
             drive.preventMediumRemoval(true)
             locked = true
-            if (profile == 0x001A) {
+            if (profile == DVD_PLUS_RW) {
                 drive.formatDvdPlusRw(quick)
             } else if (profile == BD_RE) {
                 val blocks = runCatching { drive.readCapacity().first }

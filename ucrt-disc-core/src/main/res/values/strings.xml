@@ -46,8 +46,8 @@
     <string name="data_disc_files_skipped">"%1$d file(s) were skipped (duplicate or unavailable)."</string>
     <string name="data_disc_finalize">"Close the disc (no more appending)"</string>
     <string name="data_disc_folder_empty">"The selected folder is empty or could not be read."</string>
-    <string name="data_disc_grow_body">"Existing files stay on the disc; new files are added without starting a new session. DVD-RW (restricted overwrite) works this way."</string>
-    <string name="data_disc_grow_note">"This DVD-RW (restricted overwrite) is single-session. Files already on the disc are kept and no session is added."</string>
+    <string name="data_disc_grow_body">"Existing files stay on the disc; new files are added without starting a new session. DVD-RW (restricted overwrite) and DVD+RW work this way."</string>
+    <string name="data_disc_grow_note">"This is a single-session rewritable disc (DVD-RW RO / DVD+RW / DVD-RAM / BD-RE). Files already on the disc are kept and no session is added."</string>
     <string name="data_disc_grow_short">"keep existing files"</string>
     <string name="data_disc_grow_title">"Grow this disc (single session)"</string>
     <string name="data_disc_hfs_readonly">"This is an HFS/HFS+ disc. Files can be read and copied, but the disc is read-only in this app."</string>
@@ -117,7 +117,7 @@
     <string name="data_disc_stop">"Stop"</string>
     <string name="data_disc_stop_confirm">"Stop writing? The disc may be left open or incomplete."</string>
     <string name="data_disc_stopped">"Writing stopped. Check the state of the disc before using it again."</string>
-    <string name="data_disc_subtitle">"CD-R / DVD-R / DVD-RW data burning"</string>
+    <string name="data_disc_subtitle">"CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+RW / DVD+R DL / DVD-RAM / BD-R / BD-RE data burning"</string>
     <string name="data_disc_summary_keep">"Keep files on disc"</string>
     <string name="data_disc_summary_target">"Destination"</string>
     <string name="data_disc_summary_tip">"Do not unplug the drive or close the app while writing."</string>

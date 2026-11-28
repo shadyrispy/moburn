@@ -42,8 +42,8 @@
     <string name="data_disc_files_skipped">"已跳过 %1$d 个文件（重复或无法添加）。"</string>
     <string name="data_disc_finalize">"关闭盘片（以后不能追加）"</string>
     <string name="data_disc_folder_empty">"所选文件夹为空或无法读取。"</string>
-    <string name="data_disc_grow_body">"保留盘上现有文件，不新增会话，直接把新文件写入盘上。DVD-RW（受限覆写）使用这种方式。"</string>
-    <string name="data_disc_grow_note">"这是 DVD-RW（受限覆写）单会话盘。追加时保留盘上现有文件，不新增会话。"</string>
+    <string name="data_disc_grow_body">"保留盘上现有文件，不新增会话，直接把新文件写入盘上。DVD-RW（受限覆写）、DVD+RW、DVD-RAM、BD-RE 使用这种方式。"</string>
+    <string name="data_disc_grow_note">"这是单会话可覆写盘（DVD-RW RO / DVD+RW / DVD-RAM / BD-RE）。追加时保留盘上现有文件，不新增会话。"</string>
     <string name="data_disc_grow_short">"保留现有文件"</string>
     <string name="data_disc_grow_title">"增长写入（单会话）"</string>
     <string name="data_disc_hfs_readonly">"这是 HFS/HFS+ 光盘，可以读取和复制，但本应用不能写入。"</string>
@@ -113,7 +113,7 @@
     <string name="data_disc_stop">"停止"</string>
     <string name="data_disc_stop_confirm">"停止写入？光盘可能保持未完成状态。"</string>
     <string name="data_disc_stopped">"已停止写入，请检查光盘状态。"</string>
-    <string name="data_disc_subtitle">"CD-R / DVD-R / DVD-RW 数据刻录"</string>
+    <string name="data_disc_subtitle">"CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+RW / DVD+R DL / DVD-RAM / BD-R / BD-RE 数据刻录"</string>
     <string name="data_disc_summary_keep">"保留盘上文件"</string>
     <string name="data_disc_summary_target">"目标"</string>
     <string name="data_disc_summary_tip">"写入过程中请不要拔出光驱或关闭应用。"</string>
