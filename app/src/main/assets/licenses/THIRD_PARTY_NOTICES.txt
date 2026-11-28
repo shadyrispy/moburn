@@ -5,7 +5,7 @@ Third-party components and licences
 - AndroidX Core, Activity Compose, Lifecycle ViewModel Compose, Compose UI / Material3 / Material Icons, DocumentFile — Apache License 2.0
 - Kotlin Standard Library, kotlinx.coroutines — Apache License 2.0
 - JUnit 4 — Eclipse Public License 1.0 (test only; not shipped in the APK)
-- UCRT data-disc engine (ucrt-disc-core, package com.uyatame.ucrt) — GNU GPL-3.0; derived from UCRT (Uyatame CD Ripping Tool). Source: https://github.com/shadyrispy/Uyatame-CD-Ripping-Tool-UCRT
+- UCRT data-disc engine (ucrt-disc-core, package com.uyatame.ucrt) — GNU GPL-3.0; derived from UCRT (Uyatame CD Ripping Tool). The corresponding source is available on the release page.
 - Test images under udf/ are from palantir/isofilereader (Apache License 2.0, Copyright 2023 Palantir); test-only, not shipped in the APK. Test images under hfs/ were generated for this project. See NOTICE in the repository.
 - The 移刻 / MOBURN name and logo are original.
 
