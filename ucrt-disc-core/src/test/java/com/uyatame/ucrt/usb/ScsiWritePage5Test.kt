@@ -11,6 +11,25 @@ class ScsiWritePage5Test {
     }
 
     @Test
+    fun legacyDvdRSequentialUsesIncrementalStreaming() {
+        val p = page()
+        ScsiWritePage5.compose(
+            p,
+            writeType = 0,
+            testWrite = false,
+            multiSession = true,
+            blockType = 8,
+            sessionFormat = 0,
+            trackMode = 5,
+            taoGap = 0,
+            profile = 0x0B,
+        )
+        assertEquals(0x60, p[2].toInt() and 0xFF)
+        assertEquals(0xE5, p[3].toInt() and 0xFF)
+        assertEquals(16, p[13].toInt() and 0xFF)
+    }
+
+    @Test
     fun dvdRwSequentialUsesIncrementalStreaming() {
         val p = page()
         ScsiWritePage5.compose(

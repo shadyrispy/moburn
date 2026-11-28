@@ -108,7 +108,10 @@ internal object UdfMetadataWriter {
         rev: UdfRevision = UdfRevision.UDF_2_50,
         maxExtentBytes: Long = MAX_EXTENT,
     ) {
-        extentLimit.set(maxExtentBytes.coerceIn(1L, MAX_EXTENT))
+        // 多 extent 的切分必须按扇区对齐（见 UdfImageBuilder）。
+        extentLimit.set(
+            (maxExtentBytes.coerceIn(SECTOR.toLong(), MAX_EXTENT) / SECTOR) * SECTOR,
+        )
         require(rev == UdfRevision.UDF_2_50 || rev == UdfRevision.UDF_2_60) {
             "Metadata Partition is only available with UDF 2.50/2.60: $rev"
         }

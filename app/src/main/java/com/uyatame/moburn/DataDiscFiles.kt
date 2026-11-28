@@ -26,7 +26,6 @@ class ContentIsoSource(
 /** 把 SAF 的选择结果转换成 ISO 目录树。不要在 UI 线程调用 */
 object DataDiscFiles {
     private const val MAX_DEPTH = 64
-    private const val MAX_FILE = 0xFFFF_FFFFL // ISO9660 单个 extent 的上限
 
     /** 把单个文件加入 root。同名文件追加 " (2)" 以示区分 */
     fun addFiles(ctx: Context, uris: List<Uri>, root: IsoDir): Int {
@@ -36,7 +35,6 @@ object DataDiscFiles {
             val name = safeName(doc.name ?: uri.lastPathSegment ?: "file", "file")
             if (name.isEmpty() || name == "." || name == "..") continue
             val size = doc.length()
-            if (size > MAX_FILE) throw IOException("File over 4GB is not supported yet: $name")
             val unique = uniqueName(root, name)
             val mtime = doc.lastModified().let { if (it > 0) it / 1000 else System.currentTimeMillis() / 1000 }
             root.add(IsoFile(unique, mtime, size, ContentIsoSource(ctx.contentResolver, uri, unique)))
@@ -74,7 +72,6 @@ object DataDiscFiles {
                 buildDir(ctx, child, depth + 1, seen)?.let { dir.add(it) }
             } else if (child.isFile) {
                 val size = child.length()
-                if (size > MAX_FILE) throw IOException("File over 4GB is not supported yet: $childName")
                 val unique = uniqueName(dir, childName)
                 dir.add(
                     IsoFile(

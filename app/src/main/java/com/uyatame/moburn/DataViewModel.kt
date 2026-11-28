@@ -570,6 +570,18 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             dataBurnMessage = "UDF test write is not supported"
             return
         }
+        val maxFileSize = dataBurnRoot.walkFiles().maxOfOrNull { it.size } ?: 0L
+        val fileLimit = when (filesystem) {
+            // macOS 的 ISO9660 驱动不合并 multi-extent；大文件走 UDF。
+            DataFilesystem.ISO9660 -> 0xFFFF_FFFFL
+            // 1.02 bridge 与 VAT 写入器目前只支持单个 extent。
+            DataFilesystem.UDF_BRIDGE, DataFilesystem.UDF_VAT -> 0x3FFF_FFFFL
+            else -> Long.MAX_VALUE
+        }
+        if (maxFileSize > fileLimit) {
+            dataBurnMessage = S(R.string.data_disc_file_too_large)
+            return
+        }
         dataBurnMessage = ""
         dataBurnResult = null
         dataBurnBusy = true
@@ -684,6 +696,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                         DataFilesystem.UDF_2_01 -> UdfWriter.write(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_01)
                         DataFilesystem.UDF_BRIDGE -> UdfWriter.writeBridge(dev, "MOBURN_DATA", timestamp, root)
                         DataFilesystem.UDF_2_50 -> UdfWriter.writeMetadata(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_50)
+                        DataFilesystem.UDF_2_60 -> UdfWriter.writeMetadata(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_60)
                         DataFilesystem.UDF_VAT -> UdfWriter.writeVat(dev, "MOBURN_DATA", timestamp, root, UdfRevision.UDF_2_01)
                         DataFilesystem.ISO9660 -> throw IOException("ISO9660 is not supported for UDF image generation")
                     }

@@ -81,7 +81,11 @@ internal object UdfImageBuilder {
         maxExtentBytes: Long = MAX_EXTENT,
     ) {
         revision.set(rev)
-        extentLimit.set(maxExtentBytes.coerceIn(1L, MAX_EXTENT))
+        // 多 extent 的切分必须按扇区对齐，否则后续 extent 的 block 会与
+        // 连续写入的文件数据错位。
+        extentLimit.set(
+            (maxExtentBytes.coerceIn(SECTOR.toLong(), MAX_EXTENT) / SECTOR) * SECTOR,
+        )
         vdsLocation.set(if (bridgeLayout) 22L else 19L)
         vrsLocation.set(if (bridgeLayout) 19L else 16L)
         require(root.name.isEmpty()) { "UDF root name must be empty" }

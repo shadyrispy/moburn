@@ -58,6 +58,38 @@ class RawImagePlanTest {
     }
 
     @Test
+    fun writeOnceImageReservesLeadOut() {
+        expectIo {
+            RawImagePlanner.plan(
+                1000L * 2048,
+                state(DataBurner.DVD_R, capacity = 1000),
+            )
+        }
+    }
+
+    @Test
+    fun dvdRUses32KiBPacketInIncrementalMode() {
+        val plan = RawImagePlanner.plan(image, state(DataBurner.DVD_R))
+        assertEquals(544, plan.paddedSectors)
+        assertEquals(16, plan.packetSectors)
+    }
+
+    @Test
+    fun bdMediaUses64KiBPacket() {
+        val plan = RawImagePlanner.plan(image, state(DataBurner.BD_RE, capacity = 12_219_392, overwrite = true))
+        assertEquals(539, plan.sectors)
+        assertEquals(544, plan.paddedSectors)
+        assertEquals(32, plan.packetSectors)
+    }
+
+    @Test
+    fun dvdPlusRUses32KiBPacket() {
+        val plan = RawImagePlanner.plan(image, state(DataBurner.DVD_PLUS_R, capacity = 2_298_496))
+        assertEquals(544, plan.paddedSectors)
+        assertEquals(16, plan.packetSectors)
+    }
+
+    @Test
     fun dvdRwSequentialPadsTo32KiBPacket() {
         val plan = RawImagePlanner.plan(image, state(DataBurner.DVD_RW_SEQ))
         assertEquals(539, plan.sectors)

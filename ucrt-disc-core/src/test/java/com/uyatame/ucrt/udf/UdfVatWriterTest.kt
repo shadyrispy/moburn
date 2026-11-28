@@ -111,8 +111,8 @@ class UdfVatWriterTest {
             assertEquals(64, lvd[447].toInt())
             val ident = String(lvd, 450, 32, Charsets.US_ASCII)
             assertTrue("*UDF Virtual Partition" in ident)
-            // Type 2 映射的「VAT 字节数」(头部 152 + 条目 5 × 4)
-            assertEquals(172L, u32(lvd, 486))
+            // Type 2 映射的保留区必须为 0
+            assertEquals(0L, u32(lvd, 486))
 
             // LVD 的 FSD 引用指向虚拟分区 (映射 1) 的虚拟块 0
             assertEquals(0L, u32(lvd, 252))

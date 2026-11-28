@@ -2,9 +2,14 @@
 
 ## 未发布
 
-- ISO9660 Level 3 支持 multi-extent 大文件（超过 4 GB 的文件按 extent 拆分）
+- 修复 ISO9660 大目录的目录记录跨越 2048 字节扇区的问题
+- 修复 ISO/UDF multi-extent 在非扇区对齐切分时文件数据错位的问题
+- 修复 DVD+R DL profile（0x2B）、BD-R RRM 容量、DVD-R/0x0B 数据包写入
+- UDF VAT：VAT ICB 放在分区末端，大 VAT 改用 extent 存储；macOS 可挂载
+- App 增加 UDF 2.60；空白可覆写盘可选择 UDF；去掉 4 GB 文件导入限制
+- ISO9660 Level 3 支持 multi-extent 大文件（超过 4 GB 的文件按 extent 拆分；macOS 不合并，建议用 UDF）
 - UDF 2.01/2.50 支持多 extent 文件布局，可写入超过单 extent 上限的大文件
-- 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT）
+- 写入格式可选择（ISO9660 / ISO+UDF bridge / UDF 1.02 / 2.01 / 2.50 / 2.60 / VAT）
 - 支持 UDF 2.50/2.60 的 Metadata Partition，以及 BD-R/BD-RE、DVD-RAM、DVD+R DL 的 profile
 - 支持读取 HFS classic（HFS Standard）：APM/裸卷、extents overflow；资源叉显示为 `._名称`
 - UDF 读取支持 AED（Allocation Extent Descriptor）链式 allocation descriptor

@@ -111,7 +111,8 @@ class UsbScsiDrive private constructor(
             0x12 -> "DVD-RAM"
             0x1A -> "DVD+RW"
             0x1B -> "DVD+R"
-            0x1C, 0x2B -> "DVD+R DL"
+            0x1C -> "reserved 0x001C"
+            0x2B -> "DVD+R DL"
             0x40 -> "BD-ROM"
             0x41, 0x42 -> "BD-R"
             0x43 -> "BD-RE"
@@ -535,8 +536,8 @@ class UsbScsiDrive private constructor(
         0x0013, 0x0014 -> "DVD-RW"
         0x001A -> "DVD+RW"
         0x001B -> "DVD+R"
-        0x001C -> "DVD+R DL"
-        0x002B -> "DVD-R DL"
+        0x001C -> "reserved 0x001C"
+        0x002B -> "DVD+R DL"
         else -> "profile 0x%04X".format(profile)
     }
 
@@ -701,8 +702,9 @@ internal object ScsiWritePage5 {
         profile: Int,
     ) {
         when (profile) {
-            // DVD-R / DVD-RW sequential / DVD-R DL: Incremental Streaming
-            0x11, 0x14, 0x15 -> {
+            // DVD-R / DVD-R sequential / DVD-RW sequential / DVD-R DL:
+            // Incremental Streaming
+            0x0B, 0x11, 0x14, 0x15 -> {
                 if (writeType == 2) {
                     // DAO（Disc-at-Once）。面向无法使用 Feature 21h 的驱动器。
                     // 不附加 LS_V / FP / 包大小（与 libburn 相同）。

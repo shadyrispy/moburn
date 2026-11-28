@@ -151,8 +151,15 @@ fun DataScreen(vm: DataViewModel) {
     val canWrite = vm.dataBurnHasItems && vm.dataBurnCount > 0 &&
         state != null && state.supported && state.writable &&
         (state.status == 0 || state.appendable)
+    // 只有盘上已有内容时才锁定 ISO9660。空白可覆写盘（DVD-RW RO/DVD+RW/
+    // DVD-RAM/BD-RE）仍可选择 UDF 等格式。
+    val hasExistingData = state != null && state.status != 0
     val effectiveFilesystem =
-        if (state?.appendable == true || state?.overwrite == true) DataFilesystem.ISO9660 else filesystem
+        if (state?.appendable == true || (state?.overwrite == true && hasExistingData)) {
+            DataFilesystem.ISO9660
+        } else {
+            filesystem
+        }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -251,7 +258,8 @@ fun DataScreen(vm: DataViewModel) {
             finalize = finalize,
             testWrite = testWrite,
             filesystem = effectiveFilesystem,
-            overwrite = state?.overwrite == true,
+            overwrite = state?.overwrite == true && hasExistingData,
+            grow = state?.overwrite == true,
             appendable = state?.appendable == true,
             onVerify = { verify = it },
             onFilesystem = {
@@ -1130,7 +1138,7 @@ private fun BottomDock(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val overwrite = state?.overwrite == true
+    val overwrite = state?.overwrite == true && state.status != 0
     val append = state?.appendable == true
     val label = when {
         state?.udfOnly == true -> S(R.string.data_disc_status_udf)
@@ -1481,6 +1489,7 @@ private fun WriteOptionsDialog(
     testWrite: Boolean,
     filesystem: DataFilesystem,
     overwrite: Boolean,
+    grow: Boolean,
     appendable: Boolean,
     onVerify: (Boolean) -> Unit,
     onFilesystem: (DataFilesystem) -> Unit,
@@ -1491,7 +1500,7 @@ private fun WriteOptionsDialog(
     val colors = MaterialTheme.colorScheme
     AppSheet(
         title = S(R.string.data_disc_options),
-        subtitle = if (overwrite) S(R.string.data_disc_grow_note) else S(R.string.data_disc_append_note),
+        subtitle = if (grow) S(R.string.data_disc_grow_note) else S(R.string.data_disc_append_note),
         onDismiss = onDismiss,
     ) {
         Text(
@@ -1506,6 +1515,7 @@ private fun WriteOptionsDialog(
             DataFilesystem.UDF_1_02,
             DataFilesystem.UDF_2_01,
             DataFilesystem.UDF_2_50,
+            DataFilesystem.UDF_2_60,
             DataFilesystem.UDF_VAT,
         )
         formats.chunked(3).forEach { row ->
@@ -1531,7 +1541,7 @@ private fun WriteOptionsDialog(
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 OptionSwitch(S(R.string.data_disc_verify), verify, !testWrite, onVerify)
-                if (!overwrite) {
+                if (!grow) {
                     HorizontalDivider(color = colors.outlineVariant)
                     OptionSwitch(S(R.string.data_disc_finalize), finalize, !testWrite, onFinalize)
                     HorizontalDivider(color = colors.outlineVariant)
@@ -1556,6 +1566,7 @@ private fun formatLabel(fs: DataFilesystem): String = when (fs) {
     DataFilesystem.UDF_1_02 -> S(R.string.data_disc_format_udf102)
     DataFilesystem.UDF_2_01 -> S(R.string.data_disc_format_udf201)
     DataFilesystem.UDF_2_50 -> S(R.string.data_disc_format_udf250)
+    DataFilesystem.UDF_2_60 -> S(R.string.data_disc_format_udf260)
     DataFilesystem.UDF_VAT -> S(R.string.data_disc_format_udfvat)
 }
 

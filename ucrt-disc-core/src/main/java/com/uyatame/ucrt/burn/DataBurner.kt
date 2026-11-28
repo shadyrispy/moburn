@@ -85,6 +85,7 @@ enum class DataFilesystem {
     UDF_1_02,
     UDF_2_01,
     UDF_2_50,
+    UDF_2_60,
     UDF_VAT,
 }
 
@@ -143,9 +144,10 @@ class DataBurner(
         const val DVD_RW_RESTRICTED = 0x0013
         const val DVD_RAM = 0x0012
         const val DVD_PLUS_R = 0x001B
-        const val DVD_PLUS_R_DL = 0x001C
-        const val DVD_PLUS_R_DL_2 = 0x002B
+        /** MMC 的 DVD+R DL 只有 0x002B；0x001C..0x001F 是保留值。 */
+        const val DVD_PLUS_R_DL = 0x002B
         const val BD_R = 0x0041
+        /** BD-R RRM（随机记录模式）；不是双层专用 profile。 */
         const val BD_R_2 = 0x0042
         const val BD_RE = 0x0043
 
@@ -157,7 +159,7 @@ class DataBurner(
         private const val BD_DL_CAPACITY = 24_438_784L
 
         private fun isDvdProfile(p: Int) =
-            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, 0x001A, 0x001B, 0x001C, 0x002B) ||
+            p in setOf(0x000B, 0x0010, 0x0011, 0x0012, 0x0013, 0x0014, 0x001A, 0x001B, 0x002B) ||
                 isBdProfile(p)
 
         private fun isBdProfile(p: Int) = p == BD_R || p == BD_R_2 || p == BD_RE
@@ -169,7 +171,7 @@ class DataBurner(
          */
         internal fun isSupportedProfile(p: Int, status: Int): Boolean = when (p) {
             CD_R, DVD_R, DVD_R_SEQ, DVD_RW_SEQ, DVD_RW_RESTRICTED, 0x001A,
-            DVD_RAM, DVD_PLUS_R, DVD_PLUS_R_DL, DVD_PLUS_R_DL_2,
+            DVD_RAM, DVD_PLUS_R, DVD_PLUS_R_DL,
             BD_R, BD_R_2, BD_RE,
             -> status in 0..2
             CD_RW -> status in 0..2
@@ -196,15 +198,15 @@ class DataBurner(
             isBdProfile(profile) -> when {
                 lastLeadOut in 8_000_000..40_000_000 -> lastLeadOut
                 readCapacity in 8_000_000..40_000_000 -> readCapacity
-                profile == BD_R_2 && readCapacity > 20_000_000 -> BD_DL_CAPACITY
-                else -> if (profile == BD_R_2) BD_DL_CAPACITY else BD_CAPACITY
+                readCapacity > 20_000_000 -> BD_DL_CAPACITY
+                else -> BD_CAPACITY
             }
             profile == DVD_RAM -> when {
                 lastLeadOut in 1_000_000..3_000_000 -> lastLeadOut
                 readCapacity in 1_000_000..3_000_000 -> readCapacity
                 else -> DVD_RAM_CAPACITY
             }
-            profile == DVD_PLUS_R_DL || profile == DVD_PLUS_R_DL_2 -> when {
+            profile == DVD_PLUS_R_DL -> when {
                 lastLeadOut in 3_000_000..5_000_000 -> lastLeadOut
                 readCapacity in 3_000_000..5_000_000 -> readCapacity
                 else -> DVD_DL_CAPACITY
@@ -533,7 +535,8 @@ class DataBurner(
         val packetSectors = when {
             dao -> 1
             isBdProfile(state.profile) -> 32
-            state.profile == DVD_PLUS_R || state.profile == DVD_PLUS_R_DL || state.profile == DVD_PLUS_R_DL_2 -> 16
+            state.profile == DVD_PLUS_R || state.profile == DVD_PLUS_R_DL -> 16
+            state.profile == DVD_R || state.profile == DVD_R_SEQ -> 16
             state.overwrite || state.profile == DVD_RW_SEQ -> 16
             else -> 1
         }

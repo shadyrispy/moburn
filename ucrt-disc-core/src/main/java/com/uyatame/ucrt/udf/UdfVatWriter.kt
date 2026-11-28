@@ -20,7 +20,7 @@ import java.nio.ByteOrder
  * 元数据 (FSD、File Entry、FID) 与文件数据的引用全部通过虚拟分区
  * (映射引用号 1) 的虚拟块进行，虚拟块 → 物理块的对应关系写入 VAT
  * (Virtual Allocation Table)。VAT 的内容内嵌在文件类型 248 的 File Entry
- * (Extended File Entry) 中，放在分区内最后写入的物理块上。
+ * (Extended File Entry) 中，放在分区末尾（AVDP 之前）的块上。
  * [UdfReader] 以 lastRecordedLba 为线索从末尾查找 VAT。
  *
  * 物理布局与 [UdfImageBuilder] 采用相同方针 (VRS 16-18、VDS 从 19 开始、AVDP 在 256 和末尾、
@@ -156,8 +156,10 @@ internal object UdfVatWriter {
             if (dataSectors > 0) virtualBlocks += next + 1
             next += 1 + dataSectors
         }
-        val vatBlock = next
-        if (vatBlock >= partitionLength) {
+        // 放在分区最后一个块（AVDP 之前）。macOS 的 UDF 驱动从分区末端
+        // 查找 VAT ICB；放在数据末端会找不到。
+        val vatBlock = partitionLength - 1
+        if (next > vatBlock) {
             throw IOException("capacity too small for UDF image: $capacity sectors")
         }
         val vmap = HashMap<Long, Long>()
@@ -166,7 +168,7 @@ internal object UdfVatWriter {
         fun v(physBlock: Long): Long =
             vmap[physBlock] ?: throw IOException("UDF internal error: no virtual block for $physBlock")
 
-        val vat = vatTable(virtualBlocks.toLongArray(), files.size, dirs.size, rev)
+        val vat = vatTable(virtualBlocks.toLongArray(), files.size, dirs.size, volumeId, rev)
 
         // 0..15 是 system area。16..18 是 VRS。
         writeBlock(device, 16, vrs("BEA01"))
@@ -185,7 +187,7 @@ internal object UdfVatWriter {
         writeBlock(device, VDS_LOCATION, pvd(volumeId, timestamp, rev))
         writeBlock(device, VDS_LOCATION + 1, iuvd(rev))
         writeBlock(device, VDS_LOCATION + 2, partitionDescriptor(partitionLength, bitmapSectors, rev))
-        writeBlock(device, VDS_LOCATION + 3, lvd(volumeId, rev, vat.size))
+        writeBlock(device, VDS_LOCATION + 3, lvd(volumeId, rev))
         writeBlock(device, VDS_LOCATION + 4, usd(rev))
         writeBlock(device, VDS_LOCATION + 5, terminating(rev))
         writeBlock(device, LVID_LOCATION, lvid(partitionLength, timestamp, files.size, dirs.size, rev))
@@ -238,15 +240,24 @@ internal object UdfVatWriter {
             if (l.dataSectors > 0) writeFileData(device, l)
         }
 
-        // 把内嵌 VAT 内容的 File Entry 放在最后写入的物理块上。
-        // 只有 VAT 在虚拟空间之外，所以 tag 的位置是物理块。
+        // VAT 内容超过一个 EFE 的内嵌区时，改用普通 extent 保存。
+        // VAT ICB 本身仍放在分区最后一个块，便于从末尾查找。
+        val vatEmbedded = vat.size <= SECTOR - 216
+        val vatDataBlock = if (vatEmbedded) 0L else next
+        val vatDataSectors = if (vatEmbedded) 0 else (vat.size + SECTOR - 1) / SECTOR
+        if (!vatEmbedded) {
+            if (vatDataBlock + vatDataSectors > vatBlock) {
+                throw IOException("capacity too small for UDF VAT: $capacity sectors")
+            }
+            writeBlock(device, PARTITION_START + vatDataBlock, vat)
+        }
         val vatFe = fileEntry(
             location = vatBlock,
             fileType = FILE_TYPE_VAT,
-            allocationType = ALLOCATION_EMBEDDED,
+            allocationType = if (vatEmbedded) ALLOCATION_EMBEDDED else 1,
             infoLength = vat.size.toLong(),
             timestamp = timestamp,
-            allocation = vat,
+            allocation = if (vatEmbedded) vat else longAd(vat.size.toLong(), vatDataBlock, 0),
             parentBlock = 0,
             rev = rev,
         )
@@ -441,12 +452,20 @@ internal object UdfVatWriter {
     private fun fidSize(name: String): Int = align4(38 + UdfDString.encode(name).size)
 
     /** VAT (Virtual Allocation Table) 的内容。头部 152 字节 + u32 条目 */
-    private fun vatTable(entries: LongArray, numFiles: Int, numDirs: Int, rev: UdfRevision): ByteArray {
+    private fun vatTable(
+        entries: LongArray,
+        numFiles: Int,
+        numDirs: Int,
+        volumeId: String,
+        rev: UdfRevision,
+    ): ByteArray {
         val d = ByteArray(VAT_HEADER_SIZE + entries.size * 4)
         // 头部长度。UdfReader 认为该值之后是条目。
         put16(d, 0, VAT_HEADER_SIZE)
-        // 前一个 VAT ICB 的位置。不继承前一个 VAT，所以为「无」。
-        put32(d, 16, VAT_NO_PREVIOUS)
+        // 逻辑卷标识符，应与 LVD 的标识符一致。
+        UdfDString.encodePadded(volumeId, 128).copyInto(d, 4)
+        // 前一个 VAT ICB 的位置（offset 132）。不继承前一个 VAT，所以为「无」。
+        put32(d, 132, VAT_NO_PREVIOUS)
         put32(d, 136, numFiles)
         put32(d, 140, numDirs)
         val revision = (rev.major shl 8) or rev.minor
@@ -513,7 +532,7 @@ internal object UdfVatWriter {
      * (*UDF Virtual Partition) 两个组成。对 FSD 的引用通过虚拟分区 (映射 1) 的
      * 虚拟块 0 进行。
      */
-    private fun lvd(volumeId: String, rev: UdfRevision, vatSizeBytes: Int): ByteArray {
+    private fun lvd(volumeId: String, rev: UdfRevision): ByteArray {
         val d = ByteArray(512)
         put32(d, 16, 4)
         charset("OSTA Compressed Unicode").copyInto(d, 20)
@@ -537,7 +556,7 @@ internal object UdfVatWriter {
         UdfEntityId(identifier = "*UDF Virtual Partition").toBytes().copyInto(d, o + 4)
         put16(d, o + 36, 1)
         put16(d, o + 38, 0)
-        put32(d, o + 40, vatSizeBytes) // VAT 的字节数（头部 + 条目）
+        // o+40..63 是保留区，必须保持 0。VAT 的长度由 VAT ICB 自己描述。
         return UdfTag.wrap(TAG_LVD, rev.tagVersion, 1, VDS_LOCATION + 3, d.copyOfRange(16, d.size))
     }
 

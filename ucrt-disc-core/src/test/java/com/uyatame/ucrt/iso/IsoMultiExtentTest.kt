@@ -24,7 +24,7 @@ class IsoMultiExtentTest {
                 root,
                 IsoWriteOptions(
                     sessionStart = 0,
-                    maxFileExtentBytes = 1024 * 1024,
+                    maxFileExtentBytes = 1024 * 1024 + 123,
                 ),
                 8192,
             )

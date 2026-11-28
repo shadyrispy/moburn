@@ -80,7 +80,7 @@ class UdfMetadataWriterTest {
             UdfMetadataWriter.writeTree(
                 dev, "MOBURN250", ts, root,
                 UdfRevision.UDF_2_50,
-                maxExtentBytes = 1024 * 1024,
+                maxExtentBytes = 1024 * 1024 + 123,
             )
             val tree = UdfReader.read(dev, 8191, 8192)
             val file = tree.children.single { it.name == "large.bin" } as IsoFile

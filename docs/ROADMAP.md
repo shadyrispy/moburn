@@ -73,18 +73,19 @@ P0-4a / P0-4b 已完成。bridge 已支持到目录树。
 
 | 项目 | 现状 | 差距 / 备注 |
 |---|---|---|
-| ISO9660 写入 | Level 3 + Joliet + Rock Ridge、multi-session、multi-extent | 实际超过 4 GB 的文件未验证 |
+| ISO9660 写入 | Level 3 + Joliet + Rock Ridge、multi-session、multi-extent | macOS 不合并 multi-extent；超过 4 GB 请用 UDF |
 | UDF 读取 | 1.02 / 1.50 / 2.00 / 2.01 / 2.50 / 2.60 | 仅读取。VAT 的旧格式已测试 |
 | HFS+ 读取 | APM/GPT、HFS+/HFSX、Extents Overflow、symlink/hardlink、资源叉 | decmpfs 压缩文件未支持 |
 | UDF 写入 | UDF 1.02/2.01/2.50/2.60、VAT、ISO+UDF bridge、目录树 | 实际介质写入未支持 |
 | UDF bridge | ISO9660 + Joliet + Rock Ridge + UDF 1.02，共享 extent | 大树的 ISO 元数据放在 UDF 数据之后 |
 | CD-R / CD-RW | 支持写入 | 剩余实机 CD-RW 重新测试 |
-| DVD-R | 支持 0x11 | 0x0B（DVD-R sequential）未包含在 `isSupportedProfile` 中 |
+| DVD-R | 支持 0x11 / 0x0B | 按 32 KiB 数据包写入 |
 | DVD-RW | 0x14 sequential / 0x13 restricted overwrite | 完全擦除耗时 17 分钟。快速擦除容易以 5/64 失败 |
 | DVD+RW | 支持 0x1A | 剩余实机测试 |
-| DVD+R / +DL / DVD-RAM / BD | 未支持 | P1/P2 |
-| 追加写入 | 仅 ISO9660 | UDF 的追加写入需要 VAT / multi-session 设计 |
-| 写入 UI | 固定为 ISO9660 | UDF/bridge 的格式选择待写入引擎完成后 |
+| DVD+R / +DL | 支持 0x1B / 0x2B | 剩余实机测试 |
+| DVD-RAM / BD-R / BD-RE | 支持 0x12 / 0x41 / 0x42 / 0x43 | 剩余实机测试 |
+| 追加写入 | ISO9660；可覆写盘走原地增长 | UDF 的 in-place / 多会话追加仍在 P3 |
+| 写入 UI | ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / 2.60 / VAT | 空白可覆写盘也能选择 UDF；已有内容时锁定 ISO |
 
 ## 3. 目标与非目标
 
@@ -207,7 +208,7 @@ N-1        AVDP (reserve)
 | P0-5 | App 集成 | 格式选择、进度、结果、失败时的提示、README/CHANGELOG | 3-5 天 |
 | P0-6 | DVD-R 0x0B 修复 | 将 0x0B 加入支持的 profile，补上容量/状态判定测试 | 0.5 天 |
 | P1-1 | UDF 2.01 纯 UDF | EFE、超过 4 GB、文件数多的目录 | 部分完成（multi-extent 已实现，超大实文件待测） |
-| P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 已完成（软件层面，实际超过 4 GB 待测） |
+| P1-2 | ISO9660 超过 4 GB | multi-extent 的规划、写入、读回 | 软件完成；macOS 不合并，App 对 >4 GB ISO 阻止并建议 UDF |
 | P1-3 | HFS+ decmpfs 读取 | 压缩文件的展开；symlink/hardlink 已支持 | decmpfs 待实现 |
 | P1-4 | DVD+R 单层 | 添加 profile、实机写入、更新 README | 3-5 天 |
 | P2-1 | UDF 追加写入 / VAT | Virtual Partition/VAT、读取既有树的 append（整体重写） | 已完成（in-place 延期到 P3） |
@@ -226,16 +227,16 @@ N-1        AVDP (reserve)
 - **P0-4a**: 已完成。用 `UdfImageBuilder.writeTree` 生成了目录树、空目录、Unicode 名称，
   确认 macOS 挂载和 `fsck_udf -n` clean。
 - **P0-4b**: 用 `UdfBridgeWriter` 以 ISO+UDF 1.02 共享目录树和多个文件。确认 `UdfReader`/`IsoReader` 和 macOS mount。
-- **P0-5**: 在 App 中加入 ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / VAT 的选择，并接通 UDF 镜像生成→raw 写入路径。默认为 ISO+UDF bridge。
+- **P0-5**: 在 App 中加入 ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / 2.60 / VAT 的选择，并接通 UDF 镜像生成→raw 写入路径。默认为 ISO+UDF bridge。
 - **P1-1（UDF 2.01）**: EFE、64 位尺寸和多 extent 已实现；用 1 MiB 切分测试了 3 MiB 文件的多 extent 读写。实际超过 4 GB 的单文件尚未做长时间读写测试。
 - **P2-2（介质/revision）**: 已实现到 DVD+R / DVD+R DL / DVD-RAM / BD-R / BD-RE 的 profile 与容量、
   BD-RE Quick Reformat / DVD-RAM Full Format 的 SCSI Format List、纯 UDF 2.50/2.60、
   `UdfMetadataWriter` 的 Metadata Partition（已确认 macOS mount）。
   实机 BD-RE / DVD-RAM / +DL 本次跳过。
 - **P2-1**: 用 `UdfVatWriter` 实现了 Virtual Partition/VAT 镜像生成，以及读取既有树后
-  整体重写的 append（`appendFiles`）。in-place / 多 session 追加写入由于需要
-  reader 的 session-offset 支持和物理块重新映射，**延期到 P3**（经用户确认的
-  范围决定）。
+  整体重写的 append（`appendFiles`）。VAT ICB 放在分区末端，大 VAT 用 extent 保存；
+  macOS 已能挂载。in-place / 多 session 追加写入由于需要 reader 的
+  session-offset 支持和物理块重新映射，**延期到 P3**（经用户确认的范围决定）。
 - **P2-3**: 已完成。`HfsClassicReader` 读取裸 HFS / Apple Partition Map、Catalog B-tree、
   Extents Overflow B-tree、resource fork（`._<name>` sidecar）和完整的 MacRoman 高位字符。
   HFS classic 没有 symlink/hardlink，特殊文件不再作为缺口；实机介质本次跳过。
@@ -352,7 +353,7 @@ N-1        AVDP (reserve)
 
 **P1 的未完成部分**
 - UDF 2.01 实际超过 4 GB 单文件的完整写入/读回测试（multi-extent 机制已实现）。
-- ISO9660 Level 3 的超过 4 GB multi-extent 实文件测试（机制已实现）。
+- ISO9660 Level 3 的超过 4 GB multi-extent 实文件测试（macOS 不合并，优先用 UDF）。
 - HFS+ 的 decmpfs（LZFSE/LZVN/zlib）解压。
 - DVD+R 单层的实机写入确认。
 

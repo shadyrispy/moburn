@@ -65,7 +65,9 @@
     <string name="data_disc_format_udf102">"UDF 1.02"</string>
     <string name="data_disc_format_udf201">"UDF 2.01"</string>
     <string name="data_disc_format_udf250">"UDF 2.50"</string>
+    <string name="data_disc_format_udf260">"UDF 2.60"</string>
     <string name="data_disc_format_udfvat">"UDF VAT"</string>
+    <string name="data_disc_file_too_large">"A file is too large for the selected format. Choose UDF 2.01, 2.50 or 2.60."</string>
     <string name="data_disc_pick_desc">"Files are written in the order selected. Folders keep their structure."</string>
     <string name="data_disc_pick_files">"Choose files"</string>
     <string name="data_disc_pick_files_desc">"Documents, photos, videos, archives"</string>

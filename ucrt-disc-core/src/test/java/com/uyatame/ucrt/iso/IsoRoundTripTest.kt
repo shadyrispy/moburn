@@ -95,6 +95,31 @@ class IsoRoundTripTest {
     }
 
     @Test
+    fun largeDirectoryPadsRecordsAtSectorBoundaries() {
+        val file = File("build/tmp/iso-large-dir.iso")
+        file.parentFile?.mkdirs()
+        if (file.exists()) file.delete()
+        SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->
+            val root = IsoDir("")
+            for (i in 0 until 120) {
+                val name = "file-%04d-".format(i) + "long-name-".repeat(5) + ".txt"
+                root.add(IsoFile(name, 1_700_000_000L + i, 1, BytesIsoSource(bytes("x"))))
+            }
+            val layout = IsoWriter.plan(root, IsoWriteOptions(0), dev.capacitySectors)
+            IsoWriter.write(layout, dev)
+            IsoWriter.verify(layout, dev)
+            val got = IsoReader.read(dev, 0)
+            assertEquals(120, got.children.size)
+            for (i in 0 until 120) {
+                val name = "file-%04d-".format(i) + "long-name-".repeat(5) + ".txt"
+                val f = got.children.firstOrNull { it.name == name } as? IsoFile
+                    ?: error("missing $name")
+                assertArrayEquals(bytes("x"), readFile(dev, f))
+            }
+        }
+    }
+
+    @Test
     fun volumeDescriptorOffsetsAreStandard() {
         val file = tmp.newFile("pvd.iso")
         SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->

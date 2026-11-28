@@ -32,13 +32,33 @@ internal object RawImagePlanner {
         }
         if (state.udfOnly || state.hfsOnly) throw IOException("disc is read-only")
 
-        // DVD-RW 按 32 KiB 数据包为单位写入。末尾以 0 填充对齐数据包边界。
-        val packet = if (state.overwrite || state.profile == DataBurner.DVD_RW_SEQ) 16 else 1
+        // 包大小与 DataBurner.burn 的 ISO 路径保持一致：
+        // BD 为 32 块（64 KiB），DVD±RW/+R 为 16 块（32 KiB）。
+        val packet = when {
+            state.profile == DataBurner.BD_R ||
+                state.profile == DataBurner.BD_R_2 ||
+                state.profile == DataBurner.BD_RE -> 32
+            state.overwrite ||
+                state.profile == DataBurner.DVD_R ||
+                state.profile == DataBurner.DVD_R_SEQ ||
+                state.profile == DataBurner.DVD_RW_SEQ ||
+                state.profile == DataBurner.DVD_PLUS_R ||
+                state.profile == DataBurner.DVD_PLUS_R_DL -> 16
+            else -> 1
+        }
         val paddedLong = ((sectorsLong + packet - 1) / packet) * packet
         if (paddedLong > Int.MAX_VALUE) throw IOException("image is too large: $paddedLong sectors")
         val padded = paddedLong.toInt()
         if (padded > state.capacitySectors) {
             throw IOException("not enough capacity: need $padded sectors, disc has ${state.capacitySectors} sectors")
+        }
+        // 写一次介质还需要给 lead-out 留空间；可覆写介质不追加会话，不需要。
+        val leadOutMargin = if (state.isDvd) 2048L else 7000L
+        if (!state.overwrite && paddedLong + leadOutMargin > state.capacitySectors) {
+            throw IOException(
+                "not enough capacity for lead-out: need ${paddedLong + leadOutMargin} sectors, " +
+                    "disc has ${state.capacitySectors} sectors",
+            )
         }
         return RawImagePlan(sectors, padded, packet)
     }

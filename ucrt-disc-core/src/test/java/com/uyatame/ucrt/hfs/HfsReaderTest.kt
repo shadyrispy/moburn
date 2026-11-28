@@ -67,6 +67,22 @@ class HfsReaderTest {
     }
 
     @Test
+    fun readsHfsxCaseSensitiveVolume() {
+        val f = File("src/test/resources/hfs/hfsx.dmg")
+        assertTrue(f.exists())
+        ImageReader(f).use { reader ->
+            val sectors = (f.length() + 2047) / 2048
+            assertEquals("HFSX", HfsReader.detect(reader, sectors))
+            val tree = HfsReader.read(reader, sectors)
+            val file = tree.children.firstOrNull { it.name == "case.txt" } as? IsoFile
+                ?: error("case.txt 不存在: ${tree.children.map { it.name }}")
+            val out = ByteArrayOutputStream()
+            DataReader(reader).copy(file, out)
+            assertEquals("hfsx\n", out.toString(Charsets.UTF_8.name()))
+        }
+    }
+
+    @Test
     fun readsSymlinkAndHardlink() {
         val f = File("src/test/resources/hfs/hfs_extra.dmg")
         assertTrue(f.exists())

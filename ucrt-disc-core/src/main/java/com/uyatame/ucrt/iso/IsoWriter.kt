@@ -64,6 +64,8 @@ object IsoWriter {
 
         val warnings = ArrayList<String>()
         val packet = opt.packetSectors.coerceAtLeast(1)
+        // 多 extent 的切分必须按扇区对齐，否则 extentSectorOffset 会重叠。
+        val extentLimit = (opt.maxFileExtentBytes.coerceIn(SECTOR.toLong(), 0xFFFFF800L) / SECTOR) * SECTOR
         val dirPlans = ArrayList<DirPlan>()
         val dirByNode = IdentityHashMap<IsoDir, DirPlan>()
         val filePlans = ArrayList<FilePlan>()
@@ -133,16 +135,15 @@ object IsoWriter {
 
         // 先确定记录的长度（extent 的值不影响长度）
         for (dp in dirPlans) {
-            dp.isoRecords = buildSpecs(dp, dirByNode, fileByNode, joliet = false, opt.maxFileExtentBytes)
-            dp.jolietRecords = if (opt.joliet) buildSpecs(dp, dirByNode, fileByNode, joliet = true, opt.maxFileExtentBytes) else emptyList()
-            dp.isoSize = align(
-                dp.isoRecords.sumOf {
-                    recordLength(it.name.size, it.rrName?.size, it.rootDot, opt.rockRidge)
-                }.toLong(),
-                SECTOR.toLong(),
-            )
+            dp.isoRecords = buildSpecs(dp, dirByNode, fileByNode, joliet = false, extentLimit)
+            dp.jolietRecords = if (opt.joliet) buildSpecs(dp, dirByNode, fileByNode, joliet = true, extentLimit) else emptyList()
+            dp.isoSize = directoryDataSize(dp.isoRecords) { spec ->
+                recordLength(spec.name.size, spec.rrName?.size, spec.rootDot, opt.rockRidge)
+            }
             dp.jolietSize = if (opt.joliet) {
-                align(dp.jolietRecords.sumOf { recordLength(it.name.size, null, false, false) }.toLong(), SECTOR.toLong())
+                directoryDataSize(dp.jolietRecords) { spec ->
+                    recordLength(spec.name.size, null, false, false)
+                }
             } else 0
         }
 
@@ -587,6 +588,20 @@ object IsoWriter {
         return head + rest
     }
 
+    /** 目录记录不能跨越 2048 字节扇区；计算时也要把填充算进去。 */
+    private fun directoryDataSize(
+        specs: List<RecordSpec>,
+        recordLength: (RecordSpec) -> Int,
+    ): Long {
+        var off = 0L
+        for (spec in specs) {
+            val len = recordLength(spec).toLong()
+            if (off % SECTOR + len > SECTOR) off = align(off, SECTOR.toLong())
+            off += len
+        }
+        return align(off, SECTOR.toLong())
+    }
+
     private fun buildDirectory(
         dp: DirPlan,
         dirByNode: IdentityHashMap<IsoDir, DirPlan>,
@@ -633,6 +648,8 @@ object IsoWriter {
                 rockRidge = rockRidge,
                 multiExtent = spec.multiExtent,
             )
+            val remain = SECTOR - (out.size() % SECTOR)
+            if (rec.size > remain) out.write(ByteArray(remain))
             out.write(rec)
         }
         val bytes = out.toByteArray()

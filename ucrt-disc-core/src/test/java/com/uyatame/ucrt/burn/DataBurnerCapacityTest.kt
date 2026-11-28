@@ -24,6 +24,6 @@ class DataBurnerCapacityTest {
         assertEquals(2_295_104L, DataBurner.chooseCapacity(true, 0, 1, DataBurner.DVD_RAM))
         assertEquals(12_219_392L, DataBurner.chooseCapacity(false, 0, 1, DataBurner.BD_R))
         assertEquals(12_219_392L, DataBurner.chooseCapacity(false, 0, 1, DataBurner.BD_RE))
-        assertEquals(24_438_784L, DataBurner.chooseCapacity(false, 0, 1, DataBurner.BD_R_2))
+        assertEquals(12_219_392L, DataBurner.chooseCapacity(false, 0, 1, DataBurner.BD_R_2))
     }
 }

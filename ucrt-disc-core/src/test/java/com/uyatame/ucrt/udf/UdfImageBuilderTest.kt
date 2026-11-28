@@ -158,7 +158,7 @@ class UdfImageBuilderTest {
         SparseDiscDevice(out, blockSize = 2048, capacitySectors = 8192).use { dev ->
             UdfImageBuilder.writeTree(
                 dev, "MOBURN", ts, root,
-                maxExtentBytes = 1024 * 1024,
+                maxExtentBytes = 1024 * 1024 + 123,
             )
             val tree = UdfReader.read(dev, 8191, 8192)
             val file = tree.children.single { it.name == "large.bin" } as IsoFile
