@@ -14,11 +14,12 @@ import java.io.IOException
  * - HFS+ (H+) / HFSX (HX)
  * - Apple Partition Map (APM) 的 Apple_HFS 分区
  * - Catalog B-tree 的文件夹/文件
- * - 数据 fork 的前 8 个 extent
+ * - Extents Overflow B-tree（超过 8 个 extent 的分片）
+ * - 资源 fork（作为 `._名称` 的 sidecar 文件）与 symlink 的目标路径
  *
  * 不支持:
- * - Extents Overflow B-tree（超过 8 个 extent 的分片）
- * - 资源 fork、压缩文件、硬链接、symlink 解析
+ * - decmpfs 压缩文件（resource fork 中的压缩流未解压）
+ * - 硬链接的实际数据解析、设备文件
  */
 object HfsReader {
     private const val SECTOR = 2048
@@ -92,6 +93,12 @@ object HfsReader {
         val extents: List<Pair<Int, Int>>,
         val compressed: Boolean = false,
         val symlink: Boolean = false,
+        val totalBlocks: Long = 0,
+        val rsrcSize: Long = 0,
+        val rsrcExtents: List<Pair<Int, Int>> = emptyList(),
+        val rsrcTotalBlocks: Long = 0,
+        val special: Long = 0,
+        val fileType: Long = 0,
     )
 
     fun detect(device: SectorReader, capacitySectors: Long): String? {
@@ -157,33 +164,61 @@ object HfsReader {
                         entries.add(CatalogEntry(parent, name, 1, id, 0, emptyList()))
                     }
                     2 -> {
+                        if (dataStart + 248 > nodeSize) continue
                         val id = u32(raw, dataStart + 8).toInt()
                         val size = u64(raw, dataStart + 88)
-                        val ownerFlags = raw[dataStart + 45].toInt() and 0xFF
-                        val fileMode = u16(raw, dataStart + 46)
+                        // HFSPlusBSDInfo: ownerFlags 在 +41、fileMode 在 +42、special 在 +44。
+                        val ownerFlags = raw[dataStart + 41].toInt() and 0xFF
+                        val fileMode = u16(raw, dataStart + 42)
                         val compressed = (ownerFlags and 0x20) != 0
                         val symlink = (fileMode and 0xF000) == 0xA000
-                        val extents = ArrayList<Pair<Int, Int>>()
-                        for (j in 0 until 8) {
-                            val sb = u32(raw, dataStart + 104 + j * 8)
-                            val bc = u32(raw, dataStart + 104 + j * 8 + 4)
-                            if (bc == 0L) break
-                            extents.add(sb.toInt() to bc.toInt())
+                        fun extentsOf(base: Int): List<Pair<Int, Int>> {
+                            val out = ArrayList<Pair<Int, Int>>()
+                            for (j in 0 until 8) {
+                                val sb = u32(raw, dataStart + base + j * 8)
+                                val bc = u32(raw, dataStart + base + j * 8 + 4)
+                                if (bc == 0L) break
+                                out.add(sb.toInt() to bc.toInt())
+                            }
+                            return out
                         }
-                        entries.add(CatalogEntry(parent, name, 2, id, size, extents, compressed, symlink))
+                        entries.add(
+                            CatalogEntry(
+                                parent, name, 2, id, size, extentsOf(104),
+                                compressed = compressed,
+                                symlink = symlink,
+                                totalBlocks = u32(raw, dataStart + 100),
+                                rsrcSize = u64(raw, dataStart + 168),
+                                rsrcExtents = extentsOf(184),
+                                rsrcTotalBlocks = u32(raw, dataStart + 180),
+                                special = u32(raw, dataStart + 44),
+                                fileType = u32(raw, dataStart + 48),
+                            ),
+                        )
                     }
                 }
             }
             node = u32(raw, 0)
         }
 
+        val overflow = readOverflowExtents(bytes, start, blockSize, vh)
+
         val root = IsoDir("")
         root.isNew = false
         val dirs = HashMap<Int, IsoDir>()
         dirs[2] = root
         // 先创建文件夹
+        val privateDirIds = entries
+            .filter { it.recordType == 1 && it.name.contains("HFS+ Private Data") }
+            .map { it.id }
+            .toSet()
+        val inodesByName = entries
+            .filter { it.recordType == 2 && it.parentId in privateDirIds && it.name.startsWith("iNode") }
+            .associateBy { it.name }
+
         for (e in entries.filter { it.recordType == 1 && it.id != 2 }) {
             if (e.name.isEmpty()) continue
+            if (e.id in privateDirIds) continue
             val d = IsoDir(e.name)
             d.isNew = false
             dirs.putIfAbsent(e.id, d)
@@ -197,27 +232,47 @@ object HfsReader {
                 val d = dirs[e.id] ?: continue
                 parent.add(d)
             } else if (e.recordType == 2) {
-                val f = IsoFile(e.name, 0, e.size, null)
+                val isHardlink = e.fileType == 0x686C6E6BL // 'hlnk'
+                val inode = if (isHardlink) inodesByName["iNode${e.special}"] else null
+                val src = inode ?: e
+                val dataExtents = mergeExtents(src.extents, overflow[src.id * 2], src.totalBlocks)
+                val f = IsoFile(e.name, 0, src.size, null)
                 f.isNew = false
                 if (e.compressed) f.readError = "HFS+ compressed files are not supported"
-                if (e.symlink) f.readError = "HFS+ symlinks are not supported"
-                val ex = ArrayList<FileExtent>()
-                var remaining = e.size
-                for ((sb, bc) in e.extents) {
-                    if (remaining <= 0) break
-                    val absolute = start + sb.toLong() * blockSize
-                    val lba = absolute / SECTOR
-                    val off = (absolute % SECTOR).toInt()
-                    val len = minOf(remaining, bc.toLong() * blockSize)
-                    ex.add(FileExtent(lba, len, offset = off))
-                    remaining -= len
+                if (isHardlink && inode == null) {
+                    f.readError = "HFS+ hard link inode not found: iNode${e.special}"
                 }
+                val (ex, remaining) = fileExtents(dataExtents, src.size, start, blockSize)
                 f.extents = ex
                 f.extent = ex.firstOrNull()?.lba ?: 0
+                if (e.symlink) {
+                    f.linkTarget = runCatching {
+                        val target = ForkReader(bytes, start, blockSize, Fork(src.size, dataExtents))
+                        val n = minOf(src.size, 65536L).toInt()
+                        String(target.read(0, n), Charsets.UTF_8)
+                    }.getOrNull()
+                    if (f.linkTarget == null) f.readError = "HFS+ symlink target is unreadable"
+                }
                 if (remaining > 0) {
-                    f.readError = "HFS+ fragmented files are not supported"
+                    f.readError = "HFS+ file extents are incomplete"
                 }
                 parent.add(f)
+
+                // 资源 fork 以 macOS 的 ._ 文件形式暴露。
+                if (src.rsrcSize > 0 && parent.find("._${e.name}") == null) {
+                    val rsrcExtents = mergeExtents(
+                        src.rsrcExtents,
+                        overflow[src.id * 2 + 1],
+                        src.rsrcTotalBlocks,
+                    )
+                    val sidecar = IsoFile("._${e.name}", 0, src.rsrcSize, null)
+                    sidecar.isNew = false
+                    val (rx, rsrcRemaining) = fileExtents(rsrcExtents, src.rsrcSize, start, blockSize)
+                    sidecar.extents = rx
+                    sidecar.extent = rx.firstOrNull()?.lba ?: 0
+                    if (rsrcRemaining > 0) sidecar.readError = "HFS+ resource fork is incomplete"
+                    parent.add(sidecar)
+                }
             }
         }
         return root
@@ -266,6 +321,98 @@ object HfsReader {
             }
         }
         return null
+    }
+
+    /**
+     * 读取 Extents Overflow B-tree 的所有叶记录。
+     * key = fileID * 2 + (forkType == 0xFF ? 1 : 0)，value = (逻辑起始块, extent 列表)。
+     */
+    private fun readOverflowExtents(
+        bytes: Bytes,
+        start: Long,
+        blockSize: Int,
+        header: ByteArray,
+    ): Map<Int, List<Pair<Int, List<Pair<Int, Int>>>>> {
+        val result = HashMap<Int, MutableList<Pair<Int, List<Pair<Int, Int>>>>>()
+        val extentsFork = fork(header, 192)
+        if (extentsFork.extents.isEmpty()) return result
+        val reader = ForkReader(bytes, start, blockSize, extentsFork)
+        val headerNode = runCatching { reader.read(0, 512) }.getOrNull() ?: return result
+        val nodeSize = u16(headerNode, 32)
+        if (nodeSize !in 512..65536) return result
+        var node = u32(headerNode, 24)
+        var guard = 0
+        while (node != 0L && guard++ < 1_000_000) {
+            val raw = runCatching { reader.read(node * nodeSize, nodeSize) }.getOrNull() ?: break
+            if (raw[8].toInt() and 0xFF != 0xFF) break
+            val count = u16(raw, 10)
+            for (i in 0 until count) {
+                val recordStart = u16(raw, nodeSize - 2 * (i + 1))
+                if (recordStart + 2 > nodeSize) continue
+                val keyLen = u16(raw, recordStart)
+                val keyStart = recordStart + 2
+                if (keyStart + keyLen + 64 > nodeSize) continue
+                val forkType = raw[keyStart].toInt() and 0xFF
+                val fileId = u32(raw, keyStart + 2).toInt()
+                val logicalStart = u32(raw, keyStart + 6).toInt()
+                val dataStart = keyStart + keyLen
+                val extents = ArrayList<Pair<Int, Int>>()
+                for (j in 0 until 8) {
+                    val sb = u32(raw, dataStart + j * 8)
+                    val bc = u32(raw, dataStart + j * 8 + 4)
+                    if (bc == 0L) break
+                    extents.add(sb.toInt() to bc.toInt())
+                }
+                if (extents.isEmpty()) continue
+                val key = fileId * 2 + if (forkType == 0xFF) 1 else 0
+                result.getOrPut(key) { ArrayList() }.add(logicalStart to extents)
+            }
+            node = u32(raw, 0)
+        }
+        for (v in result.values) v.sortBy { it.first }
+        return result
+    }
+
+    /** 前 8 个 extent 后接 overflow 记录中的后续 extent。 */
+    private fun mergeExtents(
+        primary: List<Pair<Int, Int>>,
+        overflow: List<Pair<Int, List<Pair<Int, Int>>>>?,
+        totalBlocks: Long,
+    ): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>(primary)
+        overflow?.forEach { (_, extents) -> out.addAll(extents) }
+        if (totalBlocks > 0) {
+            var covered = 0L
+            val trimmed = ArrayList<Pair<Int, Int>>()
+            for (e in out) {
+                if (covered >= totalBlocks) break
+                val take = minOf(e.second.toLong(), totalBlocks - covered).toInt()
+                if (take > 0) trimmed.add(e.first to take)
+                covered += take
+            }
+            return trimmed
+        }
+        return out
+    }
+
+    private fun fileExtents(
+        extents: List<Pair<Int, Int>>,
+        size: Long,
+        start: Long,
+        blockSize: Int,
+    ): Pair<List<FileExtent>, Long> {
+        val out = ArrayList<FileExtent>()
+        var remaining = size
+        for ((sb, bc) in extents) {
+            if (remaining <= 0) break
+            val absolute = start + sb.toLong() * blockSize
+            val lba = absolute / SECTOR
+            val off = (absolute % SECTOR).toInt()
+            val len = minOf(remaining, bc.toLong() * blockSize)
+            out.add(FileExtent(lba, len, offset = off))
+            remaining -= len
+        }
+        return out to remaining
     }
 
     private fun isHfsHeader(bytes: Bytes, offset: Long): Boolean {

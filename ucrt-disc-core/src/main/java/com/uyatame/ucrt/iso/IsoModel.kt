@@ -76,6 +76,9 @@ class IsoFile(
     /** UDF 的嵌入式数据（小文件） */
     var embedded: ByteArray? = null
 
+    /** HFS+ symlink 的目标路径。普通文件为 null */
+    var linkTarget: String? = null
+
     /** 不支持读取的原因（如 HFS+ 的压缩文件）。为 null 时表示正常 */
     var readError: String? = null
 }

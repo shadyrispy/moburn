@@ -14,11 +14,13 @@ import java.io.IOException
  * - 裸 HFS 卷
  * - Apple Partition Map 的 Apple_HFS 分区
  * - Catalog B-tree 的文件夹/文件
- * - 文件的前 3 个 extent
+ * - 文件的前 3 个 extent 与 Extents Overflow B-tree 的后续 extent
+ * - 资源 fork（作为 `._名称` 的 sidecar 文件）
+ * - 完整的 MacRoman 高位字符
  *
  * 不支持:
- * - Extents Overflow B-tree（超过 3 个 extent 的分片）
- * - 资源 fork、MacRoman 以外的字符编码
+ * - HFS+ 的 symlink/hardlink/压缩文件
+ * - MacRoman 以外的名称编码
  */
 object HfsClassicReader {
     private const val SECTOR = 2048
@@ -401,13 +403,13 @@ object HfsClassicReader {
                     0xB6 -> '∂'; 0xB7 -> '∑'; 0xB8 -> '∏'; 0xB9 -> 'π'; 0xBA -> '∫'; 0xBB -> 'ª'
                     0xBC -> 'º'; 0xBD -> 'Ω'; 0xBE -> 'æ'; 0xBF -> 'ø'; 0xC0 -> '¿'; 0xC1 -> '¡'
                     0xC2 -> '¬'; 0xC3 -> '√'; 0xC4 -> 'ƒ'; 0xC5 -> '≈'; 0xC6 -> '∆'; 0xC7 -> '«'
-                    0xC8 -> '»'; 0xC9 -> '…'; 0xCA -> ' '; 0xCB -> 'À'; 0xCC -> 'Ã'; 0xCD -> 'Õ'
+                    0xC8 -> '»'; 0xC9 -> '…'; 0xCA -> '\u00A0'; 0xCB -> 'À'; 0xCC -> 'Ã'; 0xCD -> 'Õ'
                     0xCE -> 'Œ'; 0xCF -> 'œ'; 0xD0 -> '–'; 0xD1 -> '—'; 0xD2 -> '“'; 0xD3 -> '”'
                     0xD4 -> '‘'; 0xD5 -> '’'; 0xD6 -> '÷'; 0xD7 -> '◊'; 0xD8 -> 'ÿ'; 0xD9 -> 'Ÿ'
                     0xDA -> '⁄'; 0xDB -> '€'; 0xDC -> '‹'; 0xDD -> '›'; 0xDE -> 'ﬁ'; 0xDF -> 'ﬂ'
                     0xE0 -> '‡'; 0xE1 -> '·'; 0xE2 -> '‚'; 0xE3 -> '„'; 0xE4 -> '‰'; 0xE5 -> 'Â'
                     0xE6 -> 'Ê'; 0xE7 -> 'Á'; 0xE8 -> 'Ë'; 0xE9 -> 'È'; 0xEA -> 'Í'; 0xEB -> 'Î'
-                    0xEC -> 'Ï'; 0xED -> 'Ì'; 0xEE -> 'Ó'; 0xEF -> 'Ô'; 0xF0 -> 'F'; 0xF1 -> 'Ò'
+                    0xEC -> 'Ï'; 0xED -> 'Ì'; 0xEE -> 'Ó'; 0xEF -> 'Ô'; 0xF0 -> '\uF8FF'; 0xF1 -> 'Ò'
                     0xF2 -> 'Ú'; 0xF3 -> 'Û'; 0xF4 -> 'Ù'; 0xF5 -> 'ı'; 0xF6 -> 'ˆ'; 0xF7 -> '˜'
                     0xF8 -> '¯'; 0xF9 -> '˘'; 0xFA -> '˙'; 0xFB -> '˚'; 0xFC -> '¸'; 0xFD -> '˝'
                     0xFE -> '˛'; 0xFF -> 'ˇ'

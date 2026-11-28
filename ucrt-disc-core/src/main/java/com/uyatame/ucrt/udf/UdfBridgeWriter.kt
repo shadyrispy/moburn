@@ -27,12 +27,12 @@ import java.util.TimeZone
  * - 18        ISO9660 卷描述符终止符
  * - 19..21    UDF Volume Recognition Sequence（BEA01 / NSR02 / TEA01）
  * - 22..28    UDF Volume Descriptor Sequence（PVD / IUVD / PD / LVD / USD / TD / LVID）
- * - 38..255   ISO9660 路径表和目录的 extent（保留区域）
+ * - 38..255   ISO9660 路径表和目录的 extent（小树的保留区域）
  * - 256       UDF Anchor Volume Descriptor Pointer（盘末尾还有两处）
  * - 257..     UDF 分区。FSD / 空间位图 / File Entry / FID / 实际数据。
  *
- * 当 ISO9660 侧的元数据多到装不进保留区域（38..255）时抛出
- * IOException。巨大的目录树请用常规的 [IsoWriter][com.uyatame.ucrt.iso.IsoWriter] 写出。
+ * ISO9660 元数据优先放在 38..255。装不下时移到 UDF 分区内的文件数据之后，
+ * 并在 UDF 空间位图中标记为已用；容量不足时才抛出 IOException。
  *
  * 本类不依赖 [UdfImageBuilder]（仅 UDF 的镜像），可独立工作。
  */
@@ -179,7 +179,7 @@ object UdfBridgeWriter {
             if (fp.dataSectors > 0) fp.dataBlock = next + 1
             next += 1 + fp.dataSectors
         }
-        val usedThrough = next - 1
+        var usedThrough = next - 1
         if (usedThrough >= partitionLength) {
             throw IOException("capacity too small for bridge image: $capacity sectors")
         }
@@ -194,25 +194,41 @@ object UdfBridgeWriter {
         }
         val isoPathSize = dirPlans.sumOf { pathRecordSize(it.isoId.size).toLong() }
         val jolietPathSize = dirPlans.sumOf { pathRecordSize(it.jolietId.size).toLong() }
-        var isoNext = ISO_AREA_LBA
-        val isoPathLLba = isoNext
-        isoNext += sectorsFor(isoPathSize)
-        val isoPathMLba = isoNext
-        isoNext += sectorsFor(isoPathSize)
-        val jolietPathLLba = isoNext
-        isoNext += sectorsFor(jolietPathSize)
-        val jolietPathMLba = isoNext
-        isoNext += sectorsFor(jolietPathSize)
-        for (dp in dirPlans) {
-            dp.isoExtent = isoNext
-            isoNext += sectorsFor(dp.isoSize)
-            dp.jolietExtent = isoNext
-            isoNext += sectorsFor(dp.jolietSize)
+        // 先尝试保留区，再尝试 UDF 分区内（文件数据之后）。
+        var isoPathLLba = 0L
+        var isoPathMLba = 0L
+        var jolietPathLLba = 0L
+        var jolietPathMLba = 0L
+        fun placeIsoMetadata(start: Long): Long {
+            var n = start
+            isoPathLLba = n
+            n += sectorsFor(isoPathSize)
+            isoPathMLba = n
+            n += sectorsFor(isoPathSize)
+            jolietPathLLba = n
+            n += sectorsFor(jolietPathSize)
+            jolietPathMLba = n
+            n += sectorsFor(jolietPathSize)
+            for (dp in dirPlans) {
+                dp.isoExtent = n
+                n += sectorsFor(dp.isoSize)
+                dp.jolietExtent = n
+                n += sectorsFor(dp.jolietSize)
+            }
+            return n
         }
+        var isoNext = placeIsoMetadata(ISO_AREA_LBA)
         if (isoNext > AVDP_LBA) {
-            throw IOException(
-                "ISO9660 metadata does not fit in reserved area ($ISO_AREA_LBA..${AVDP_LBA - 1}): end $isoNext",
-            )
+            val start = PARTITION_START + next
+            isoNext = placeIsoMetadata(start)
+            if (isoNext > capacity - 256) {
+                throw IOException("capacity too small for bridge image: $capacity sectors")
+            }
+            val isoUsedThrough = isoNext - PARTITION_START - 1
+            if (isoUsedThrough >= partitionLength) {
+                throw IOException("capacity too small for bridge image: $capacity sectors")
+            }
+            usedThrough = maxOf(usedThrough, isoUsedThrough)
         }
 
         // ---- 数据生成 ----
@@ -754,10 +770,6 @@ object UdfBridgeWriter {
 
         fun place(size: Int, build: (location: Long) -> ByteArray) {
             val aligned = align4(size)
-            if (off + aligned > SECTOR) {
-                block++
-                off = 0
-            }
             val fid = build(dp.dataBlock + block)
             if (fid.size > size) throw IOException("UDF FID size exceeds plan")
             fid.copyInto(out, block * SECTOR + off)
@@ -808,12 +820,11 @@ object UdfBridgeWriter {
         var blocks = 1
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off > SECTOR) {
                 blocks++
-                off = 0
+                off %= SECTOR
             }
-            off += aligned
         }
         return blocks
     }
@@ -822,12 +833,11 @@ object UdfBridgeWriter {
         var block = 0
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off > SECTOR) {
                 block++
-                off = 0
+                off %= SECTOR
             }
-            off += aligned
         }
         return block * SECTOR + off
     }

@@ -25,6 +25,41 @@ class UdfBridgeWriterTest {
         return buf.toByteArray()
     }
 
+    /** 大目录树超出 38..255 时，ISO 元数据应移到 UDF 分区内的数据之后 */
+    @Test
+    fun largeTreeRelocatesIsoMetadataAfterUdfData() {
+        val out = File("build/tmp/bridge-large-tree.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val capacity = 16384L
+        val root = IsoDir("", 0)
+        val content = "x".toByteArray()
+        for (i in 0 until 4000) {
+            val name = "file%04d-".format(i) + "a".repeat(34)
+            root.add(IsoFile(name, 0, content.size.toLong(), BytesIsoSource(content)))
+        }
+        SparseDiscDevice(out, blockSize = 2048, capacitySectors = capacity).use { dev ->
+            UdfBridgeWriter.write(dev, "MOBURNBIGTREE", UdfTimestamp(2026, 11, 28, 12, 0, 0), root)
+
+            val pvd = dev.read(UdfBridgeWriter.ISO_PVD_LBA, 1)
+            fun u32(off: Int): Long =
+                (pvd[off].toLong() and 0xFF) or ((pvd[off + 1].toLong() and 0xFF) shl 8) or
+                    ((pvd[off + 2].toLong() and 0xFF) shl 16) or ((pvd[off + 3].toLong() and 0xFF) shl 24)
+            val isoPathLba = u32(140)
+            assertTrue("ISO 路径表应移到分区内: $isoPathLba", isoPathLba > UdfBridgeWriter.AVDP_LBA)
+
+            val iTree = IsoReader.read(dev, 0)
+            assertEquals(4000, iTree.children.size)
+            val iFile = iTree.children.first { it.name.startsWith("file0000-") } as IsoFile
+            assertArrayEquals(content, readAll(dev, iFile))
+
+            val uTree = UdfReader.read(dev, capacity - 1, capacity)
+            assertEquals(4000, uTree.children.size)
+            val uFile = uTree.children.first { it.name.startsWith("file0000-") } as IsoFile
+            assertArrayEquals(content, readAll(dev, uFile))
+        }
+    }
+
     @Test
     fun rootFileIsReadableByBothReadersWithSharedExtent() {
         val out = File("build/tmp/bridge-udf102.iso")

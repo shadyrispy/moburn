@@ -16,6 +16,24 @@ import org.junit.Test
 /** 验证 UDF 1.02 的最小镜像能被自己的读取器读出。 */
 class UdfImageBuilderTest {
     @Test
+    fun largeRootDirectorySpansBlocks() {
+        val out = File("build/tmp/min-udf102-large.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val capacity = 4096L
+        val root = IsoDir("")
+        for (i in 0 until 700) {
+            val name = "file%04d-".format(i) + "a".repeat(34)
+            root.add(IsoFile(name, 0, 1, BytesIsoSource(byteArrayOf(1))))
+        }
+        SparseDiscDevice(out, blockSize = 2048, capacitySectors = capacity).use { dev ->
+            UdfImageBuilder.writeTree(dev, "MOBURNLARGE", UdfTimestamp(2026, 11, 28, 10, 45, 0), root)
+            val tree = UdfReader.read(dev, capacity - 1, capacity)
+            assertEquals(700, tree.children.size)
+        }
+    }
+
+    @Test
     fun volumeWithFileIsReadable() {
         val out = File("build/tmp/min-udf102.iso")
         out.parentFile?.mkdirs()

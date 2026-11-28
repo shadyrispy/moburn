@@ -30,6 +30,52 @@ class HfsReaderTest {
     }
 
     @Test
+    fun readsFileWithExtentsOverflow() {
+        val f = File("src/test/resources/hfs/hfs_fragmented.dmg")
+        assertTrue(f.exists())
+        ImageReader(f).use { reader ->
+            val sectors = (f.length() + 2047) / 2048
+            assertEquals("HFS+", HfsReader.detect(reader, sectors))
+            val tree = HfsReader.read(reader, sectors)
+            val file = tree.children.firstOrNull { it.name == "frag.bin" } as? IsoFile
+                ?: error("frag.bin 不存在: ${tree.children.map { it.name }}")
+            assertEquals(3L * 1024 * 1024, file.size)
+            assertEquals(null, file.readError)
+            assertTrue((file.extents?.size ?: 0) > 8)
+            val out = ByteArrayOutputStream()
+            DataReader(reader).copy(file, out)
+            assertEquals(file.size, out.size().toLong())
+            assertTrue(out.toByteArray().all { it == 0.toByte() })
+        }
+    }
+
+    @Test
+    fun readsSymlinkAndHardlink() {
+        val f = File("src/test/resources/hfs/hfs_extra.dmg")
+        assertTrue(f.exists())
+        ImageReader(f).use { reader ->
+            val sectors = (f.length() + 2047) / 2048
+            assertEquals("HFS+", HfsReader.detect(reader, sectors))
+            val tree = HfsReader.read(reader, sectors)
+            assertTrue(tree.children.none { it.name.contains("HFS+ Private Data") })
+
+            val link = tree.children.firstOrNull { it.name == "link.txt" } as? IsoFile
+                ?: error("link.txt 不存在: ${tree.children.map { it.name }}")
+            assertEquals("hello.txt", link.linkTarget)
+            assertEquals(null, link.readError)
+
+            for (name in listOf("hello.txt", "hard.txt")) {
+                val file = tree.children.firstOrNull { it.name == name } as? IsoFile
+                    ?: error("$name 不存在: ${tree.children.map { it.name }}")
+                assertEquals(null, file.readError)
+                val out = ByteArrayOutputStream()
+                DataReader(reader).copy(file, out)
+                assertEquals("hello\n", out.toString(Charsets.UTF_8.name()))
+            }
+        }
+    }
+
+    @Test
     fun readsApmHfsPlus() {
         val f = File("src/test/resources/hfs/hfs_apm.dmg")
         assertTrue(f.exists())

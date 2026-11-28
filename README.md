@@ -4,7 +4,7 @@ Android 上用外接 USB 光驱刻录和读取数据光盘的应用。
 
 - 写入 CD-R / DVD-R / DVD-RW（ISO9660 Level 3 + Joliet + Rock Ridge，多会话、multi-extent 大文件；DVD-RW 支持快速/完整擦除和追记）
 - 写入格式可选 ISO9660、ISO+UDF bridge、UDF 1.02 / 2.01 / 2.50、UDF VAT（UDF 2.50 为 Metadata Partition）
-- 读取数据盘：ISO9660、UDF 1.02–2.60（含 Metadata）、HFS+/HFSX 和 HFS classic（APM/裸卷、extents overflow、资源叉 sidecar）
+- 读取数据盘：ISO9660、UDF 1.02–2.60（含 Metadata）、HFS+/HFSX（extents overflow、symlink/hardlink、资源叉）和 HFS classic（APM/裸卷、extents overflow、资源叉 sidecar）
 - 介质：CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+R DL / DVD-RAM / BD-R / BD-RE（BD/DVD-RAM/+DL 尚无实机验证）
 - 刻录队列、写入选项、进度和结果；选择文件/文件夹通过系统文件选择器
 - 深色界面、中文/英文

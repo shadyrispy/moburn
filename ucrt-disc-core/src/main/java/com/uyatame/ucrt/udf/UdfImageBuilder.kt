@@ -252,14 +252,14 @@ internal object UdfImageBuilder {
 
         fun place(size: Int, build: (location: Long) -> ByteArray) {
             val aligned = align4(size)
-            if (off + aligned > SECTOR) {
-                block++
-                off = 0
-            }
             val fid = build(layout.dataBlock + block)
             if (fid.size > size) throw IOException("UDF FID size exceeds plan")
             fid.copyInto(out, block * SECTOR + off)
             off += aligned
+            if (off >= SECTOR) {
+                block++
+                off -= SECTOR
+            }
         }
 
         // 父目录。名称为空，characteristics 置 parent + directory 位。
@@ -326,12 +326,11 @@ internal object UdfImageBuilder {
         var blocks = 1
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off >= SECTOR) {
                 blocks++
-                off = 0
+                off -= SECTOR
             }
-            off += aligned
         }
         return blocks
     }
@@ -340,12 +339,11 @@ internal object UdfImageBuilder {
         var block = 0
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off >= SECTOR) {
                 block++
-                off = 0
+                off -= SECTOR
             }
-            off += aligned
         }
         return block * SECTOR + off
     }

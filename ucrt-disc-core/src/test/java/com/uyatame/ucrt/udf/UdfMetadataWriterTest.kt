@@ -125,6 +125,27 @@ class UdfMetadataWriterTest {
         }
     }
 
+    @Test
+    fun largeRootDirectorySpansMetadataBlocks() {
+        val out = File("build/tmp/meta-udf250-large.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val capacity = 8192L
+        val entries = (0 until 900).map {
+            UdfMetadataFileEntry("file%04d-".format(it) + "a".repeat(34), byteArrayOf(1))
+        }
+        newDevice(out, capacity).use { dev ->
+            UdfMetadataWriter.write(
+                dev, "MOBURNLARGEMETA", UdfTimestamp(2026, 11, 28, 12, 0, 0),
+                entries, UdfRevision.UDF_2_50,
+            )
+            val tree = UdfReader.read(dev, capacity - 1, capacity)
+            assertEquals(900, tree.children.size)
+            val f = tree.children.first { it.name.startsWith("file0000-") } as IsoFile
+            assertEquals(1L, f.size)
+        }
+    }
+
     /** 验证 Metadata Partition 的结构本身（映射、Metadata File、Mirror File） */
     @Test
     fun metadataStructuresAreWrittenAsPlanned() {
@@ -195,17 +216,20 @@ class UdfMetadataWriterTest {
             val extentLen = u32(metaEfe, 216).toInt()
             val extentBlock = u32(metaEfe, 216 + 4).toInt()
             assertTrue(extentLen > 0 && extentBlock > mirrorBlock)
-            // Mirror File 的 EFE（file type 251）指向相同的 extent
+            // Mirror File 的 EFE（file type 251）指向另一段等长 extent
             val mirrorEfe = sector(metaContentLba(mirrorBlock.toLong()))
             assertEquals(266, u16(mirrorEfe, 0))
             assertEquals(251, mirrorEfe[27].toInt() and 0xFF)
             assertEquals(extentLen, u32(mirrorEfe, 216).toInt())
-            assertEquals(extentBlock, u32(mirrorEfe, 216 + 4).toInt())
+            val mirrorExtentBlock = u32(mirrorEfe, 216 + 4).toInt()
+            assertTrue(mirrorExtentBlock > extentBlock)
 
-            // 元数据 extent 的开头是 FSD（tag 256）
+            // 两段元数据 extent 的开头都是同一份 FSD（tag 256）
             val fsd = sector(metaContentLba(extentBlock.toLong()))
             assertEquals(256, u16(fsd, 0))
             assertEquals(1, u16(fsd, 408)) // 根 ICB 位于 partition 1
+            val mirrorFsd = sector(metaContentLba(mirrorExtentBlock.toLong()))
+            assertArrayEquals(fsd, mirrorFsd)
         }
     }
 }

@@ -75,9 +75,9 @@ P0-4a / P0-4b 已完成。bridge 已支持到目录树。
 |---|---|---|
 | ISO9660 写入 | Level 3 + Joliet + Rock Ridge、multi-session、multi-extent | 实际超过 4 GB 的文件未验证 |
 | UDF 读取 | 1.02 / 1.50 / 2.00 / 2.01 / 2.50 / 2.60 | 仅读取。VAT 的旧格式已测试 |
-| HFS+ 读取 | APM/GPT、HFS+/HFSX | decmpfs、symlink、hardlink 的实际数据展开未支持 |
+| HFS+ 读取 | APM/GPT、HFS+/HFSX、Extents Overflow、symlink/hardlink、资源叉 | decmpfs 压缩文件未支持 |
 | UDF 写入 | UDF 1.02/2.01/2.50/2.60、VAT、ISO+UDF bridge、目录树 | 实际介质写入未支持 |
-| UDF bridge | 无 | 本次的 P0 |
+| UDF bridge | ISO9660 + Joliet + UDF 1.02，共享 extent | 不支持 Rock Ridge；大树的 ISO 元数据放在 UDF 数据之后 |
 | CD-R / CD-RW | 支持写入 | 剩余实机 CD-RW 重新测试 |
 | DVD-R | 支持 0x11 | 0x0B（DVD-R sequential）未包含在 `isSupportedProfile` 中 |
 | DVD-RW | 0x14 sequential / 0x13 restricted overwrite | 完全擦除耗时 17 分钟。快速擦除容易以 5/64 失败 |
@@ -237,8 +237,10 @@ N-1        AVDP (reserve)
   reader 的 session-offset 支持和物理块重新映射，**延期到 P3**（经用户确认的
   范围决定）。
 - **P2-3**: 已完成。`HfsClassicReader` 读取裸 HFS / Apple Partition Map、Catalog B-tree、
-  Extents Overflow B-tree、resource fork（`._<name>` sidecar）、MacRoman 主要范围。
-  特殊文件、全部 MacRoman 转换、实机介质本次跳过。
+  Extents Overflow B-tree、resource fork（`._<name>` sidecar）和完整的 MacRoman 高位字符。
+  HFS classic 没有 symlink/hardlink，特殊文件不再作为缺口；实机介质本次跳过。
+- **HFS+**: Catalog B-tree 的 multi-leaf 链、Extents Overflow、symlink 目标、硬链接
+  （`iNode<n>`）和资源叉（`._<name>` sidecar）已支持；decmpfs 压缩仍未支持。
 
 ## 6. P0 的任务分解
 
@@ -346,18 +348,17 @@ N-1        AVDP (reserve)
 
 **从 P2 延期**
 - UDF 的 in-place / 多 session 追加写入（reader 的 session-offset、VAT 重映射、AVDP 重构）。
-- HFS classic 的特殊文件 / 全部 MacRoman 字符转换的完整支持。
 - BD-RE / DVD-RAM / DVD+R DL / HFS classic 的实机验证。
 
 **P1 的未完成部分**
 - UDF 2.01 实际超过 4 GB 单文件的完整写入/读回测试（multi-extent 机制已实现）。
 - ISO9660 Level 3 的超过 4 GB multi-extent 实文件测试（机制已实现）。
-- HFS+ 的 decmpfs（LZFSE/LZVN/zlib）、symlink/hardlink 解析。
+- HFS+ 的 decmpfs（LZFSE/LZVN/zlib）解压。
 - DVD+R 单层的实机写入确认。
 
 **P2 的软件层面限制**
-- `UdfMetadataWriter`: Metadata Mirror 为同一 extent、Metadata Bitmap 未创建、allocation unit = 1。
-- `UdfBridgeWriter`: ISO metadata 仅支持能收纳于 38..255 保留区域的树，不支持 Rock Ridge。
+- `UdfMetadataWriter`: Metadata Bitmap 未创建、allocation unit = 1（Mirror 已复制到独立 extent）。
+- `UdfBridgeWriter`: 不支持 Rock Ridge；ISO 元数据超过 38..255 时移到分区内的文件数据之后。
 - `UdfVatWriter`: append 仅支持整体重写。
 - 原始的 `DataBurner.burnRawImage` 仍偏调试入口（驱动器抽象化、失败时 UI 的整理）。
 
@@ -374,9 +375,9 @@ N-1        AVDP (reserve)
 - [x] 裸 HFS（MDB signature 0x4244）的检测与读取。
 - [x] Apple Partition Map 的 Apple_HFS 分区。
 - [x] Catalog B-tree 的文件夹/文件、开头 3 个 extent。
-- [x] MacRoman 的主要范围。
+- [x] MacRoman 的高位字符（含 Apple logo 与不换行空格）。
 - [x] Extents Overflow B-tree（4 个及以上 extent）和 resource fork（`._<name>` sidecar）。
-- [ ] 特殊文件、全部 MacRoman 字符的完整转换（本次跳过）。
+- [x] HFS classic 没有 symlink/hardlink；特殊文件留给 HFS+ 与 decmpfs。
 - [x] 实机 HFS classic 介质本次跳过（用户指示）。
 
 ## 8. 测试计划

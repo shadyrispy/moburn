@@ -20,8 +20,8 @@ internal data class UdfMetadataFileEntry(val name: String, val data: ByteArray)
  *   Extended File Entry、元数据本体的 extent、文件的实际数据。
  * - Metadata Partition (Type 2 map, identifier "*UDF Metadata Partition") 放置
  *   FSD、目录的 EFE、FID、文件的 EFE。
- * - Metadata Mirror File 与 Metadata File 指向同一 extent（与 macOS newfs_udf 的
- *   实际产物相同。不支持复制到另一 extent）。
+ * - Metadata Mirror File 是 Metadata File extent 的完整副本，位于物理分区的
+ *   另一段连续块中。
  *
  * 未支持（与 UdfImageBuilder 相同的最小配置）:
  * - symlink / hardlink / sparse / 特殊文件
@@ -166,8 +166,9 @@ internal object UdfMetadataWriter {
         }
         val metaBlocks = nextMeta // FSD + 目录/文件的 EFE 与 FID 区域
 
-        // 物理分区内文件数据的布局（元数据 extent 之后）
-        var nextPhysical = metaExtentStart + metaBlocks
+        // 物理分区内: 主元数据 extent、镜像元数据 extent、文件数据。
+        val metaMirrorExtentStart = metaExtentStart + metaBlocks
+        var nextPhysical = metaMirrorExtentStart + metaBlocks
         for (l in fileLayouts.values) {
             l.dataBlock = nextPhysical
             nextPhysical += l.dataSectors
@@ -209,18 +210,23 @@ internal object UdfMetadataWriter {
         // 分区内部。块号是相对分区起点的编号。
         writeBlock(device, PARTITION_START + BITMAP_BLOCK, bitmap)
 
-        // 元数据本体写入元数据分区（＝Metadata File 的 extent）。
-        // 各块的绝对 LBA 是 PARTITION_START + metaExtentStart + 相对块号。
+        // 元数据本体写入元数据分区（＝Metadata File 的 extent），并复制到
+        // Metadata Mirror File 的 extent。各块的绝对 LBA 是 PARTITION_START + 相对块号。
         val metaContentLba = PARTITION_START + metaExtentStart
+        val metaMirrorLba = PARTITION_START + metaMirrorExtentStart
+        fun writeMeta(block: Long, bytes: ByteArray) {
+            writeBlock(device, metaContentLba + block, bytes)
+            writeBlock(device, metaMirrorLba + block, bytes)
+        }
 
         // FSD。根 FE 在元数据分区的 block 1。
-        writeBlock(device, metaContentLba, fsd(volumeId, rev))
+        writeMeta(0, fsd(volumeId, rev))
 
         for (d in dirs) {
             val l = dirLayouts.getValue(d)
             val parentFe = if (d === root) l.feBlock else dirLayouts.getValue(parentOf(root, d)).feBlock
             val data = buildDirData(l, dirLayouts, fileLayouts, parentFe)
-            writeBlock(device, metaContentLba + l.dataBlock, data)
+            writeMeta(l.dataBlock, data)
             val fe = extendedFileEntry(
                 location = l.feBlock,
                 fileType = FILE_TYPE_DIRECTORY,
@@ -230,7 +236,7 @@ internal object UdfMetadataWriter {
                 allocation = longAd(l.dataBytes.toLong(), l.dataBlock, METADATA_PARTITION),
                 parentBlock = if (d === root) 0 else dirLayouts.getValue(parentOf(root, d)).feBlock,
             )
-            writeBlock(device, metaContentLba + l.feBlock, fe)
+            writeMeta(l.feBlock, fe)
         }
 
         for (l in fileLayouts.values) {
@@ -248,14 +254,14 @@ internal object UdfMetadataWriter {
                 allocation = allocation,
                 parentBlock = 0,
             )
-            writeBlock(device, metaContentLba + l.feBlock, fe)
+            writeMeta(l.feBlock, fe)
             if (l.dataSectors > 0) writeFileData(device, l)
         }
 
-        // Metadata File 与 Metadata Mirror File 的 EFE。两者指向同一 extent
-        // （与 macOS newfs_udf 的实际产物相同的方式）。
+        // Metadata File 与 Metadata Mirror File 的 EFE，各自指向独立的 extent。
         val metaExtentLength = metaBlocks.toLong() * SECTOR
         val metaAllocation = longAd(metaExtentLength, metaExtentStart, PHYSICAL_PARTITION)
+        val metaMirrorAllocation = longAd(metaExtentLength, metaMirrorExtentStart, PHYSICAL_PARTITION)
         writeBlock(
             device, PARTITION_START + metaFileBlock,
             extendedFileEntry(
@@ -276,7 +282,7 @@ internal object UdfMetadataWriter {
                 infoLength = metaExtentLength,
                 logicalBlocks = metaBlocks.toLong(),
                 timestamp = timestamp,
-                allocation = metaAllocation,
+                allocation = metaMirrorAllocation,
                 parentBlock = 0,
             ),
         )
@@ -324,14 +330,14 @@ internal object UdfMetadataWriter {
 
         fun place(size: Int, build: (location: Long) -> ByteArray) {
             val aligned = align4(size)
-            if (off + aligned > SECTOR) {
-                block++
-                off = 0
-            }
             val fid = build(layout.dataBlock + block)
             if (fid.size > size) throw IOException("UDF FID size exceeds plan")
             fid.copyInto(out, block * SECTOR + off)
             off += aligned
+            if (off >= SECTOR) {
+                block++
+                off -= SECTOR
+            }
         }
 
         // 父目录。名称为空，characteristics 置 parent + directory 位。
@@ -399,12 +405,11 @@ internal object UdfMetadataWriter {
         var blocks = 1
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off >= SECTOR) {
                 blocks++
-                off = 0
+                off -= SECTOR
             }
-            off += aligned
         }
         return blocks
     }
@@ -413,12 +418,11 @@ internal object UdfMetadataWriter {
         var block = 0
         var off = 0
         for (size in fidSizes) {
-            val aligned = align4(size)
-            if (off + aligned > SECTOR) {
+            off += align4(size)
+            if (off >= SECTOR) {
                 block++
-                off = 0
+                off -= SECTOR
             }
-            off += aligned
         }
         return block * SECTOR + off
     }
