@@ -212,7 +212,21 @@ internal object UdfMetadataWriter {
         )
         writeBlock(device, VDS_LOCATION + 4, usd(rev))
         writeBlock(device, VDS_LOCATION + 5, terminating(rev))
-        writeBlock(device, LVID_LOCATION, lvid(partitionLength, timestamp, rev))
+        writeBlock(
+            device, LVID_LOCATION,
+            UdfLvid.build(
+                tagVersion = rev.tagVersion,
+                location = LVID_LOCATION,
+                timestamp = timestamp,
+                partitions = listOf(
+                    UdfLvid.Partition(partitionLength - (usedThrough + 1), usedThrough + 1),
+                    UdfLvid.Partition(0, metaAllocationBlocks),
+                ),
+                numFiles = files.size,
+                numDirs = dirs.size,
+                revision = rev,
+            ),
+        )
 
         // AVDP 位于 256 和末尾两处。main VDS 从 19 开始，长度 0x2000。
         writeBlock(device, 256, avdp(256, rev))
@@ -578,17 +592,6 @@ internal object UdfMetadataWriter {
         return UdfTag.wrap(TAG_TD, rev.tagVersion, 1, VDS_LOCATION + 5, d.copyOfRange(16, d.size))
     }
 
-    private fun lvid(partitionLength: Long, timestamp: UdfTimestamp, rev: UdfRevision): ByteArray {
-        val d = ByteArray(512)
-        timestamp.toBytes().copyInto(d, 16)
-        put32(d, 28, 1)
-        put64(d, 32, 0)
-        put32(d, 40, 1)
-        put32(d, 44, 0)
-        put32(d, 48, 0)
-        put32(d, 52, partitionLength.toInt())
-        return UdfTag.wrap(TAG_LVID, rev.tagVersion, 1, LVID_LOCATION, d.copyOfRange(16, d.size))
-    }
 
     private fun avdp(location: Long, rev: UdfRevision): ByteArray {
         val d = ByteArray(512)

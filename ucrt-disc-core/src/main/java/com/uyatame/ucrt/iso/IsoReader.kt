@@ -121,6 +121,7 @@ object IsoReader {
 
             var nm: String? = null
             var tf: Long? = null
+            var unsupportedRr: String? = null
             if (!joliet) {
                 val sua = off + 33 + nameLen + (if (nameLen % 2 == 0) 1 else 0)
                 val suaStart = sua + suspSkip
@@ -132,7 +133,10 @@ object IsoReader {
                         val d = device.read(block, blocks)
                         d.copyOfRange(offset, offset + length)
                     }
-                    parseSusp(data, suaStart, suaEnd, readCont, 0) { name, time ->
+                    parseSusp(
+                        data, suaStart, suaEnd, readCont, 0,
+                        onUnsupported = { unsupportedRr = it },
+                    ) { name, time ->
                         if (name != null) nm = name
                         if (time != null) tf = time
                     }
@@ -190,6 +194,7 @@ object IsoReader {
                             val file = IsoFile(name, mod, sz, source = null)
                             file.extent = ext
                             file.isNew = false
+                            file.readError = unsupportedRr
                             dir.add(file)
                         }
                     }
@@ -225,6 +230,7 @@ object IsoReader {
         end: Int,
         readCont: (Long, Int, Int) -> ByteArray,
         depth: Int = 0,
+        onUnsupported: (String) -> Unit = {},
         onEntry: (String?, Long?) -> Unit,
     ) {
         if (depth > 4) throw IOException("SUSP continuation is too deep")
@@ -274,9 +280,13 @@ object IsoReader {
                         throw IOException("invalid SUSP CE range (block=$block offset=$offset len=$n)")
                     }
                     val cont = readCont(block, offset, n)
-                    parseSusp(cont, 0, cont.size, readCont, depth + 1, onEntry)
+                    parseSusp(
+                        cont, 0, cont.size, readCont, depth + 1,
+                        onUnsupported = onUnsupported,
+                        onEntry = onEntry,
+                    )
                 }
-                "SL", "CL", "PL", "RE" -> throw IOException("Rock Ridge $sig is not supported yet")
+                "SL", "CL", "PL", "RE" -> onUnsupported("Rock Ridge $sig is not supported")
             }
             p += len
         }

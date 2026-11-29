@@ -166,7 +166,7 @@ internal object UdfImageBuilder {
         writeBlock(device, vds() + 3, lvd(volumeId))
         writeBlock(device, vds() + 4, usd())
         writeBlock(device, vds() + 5, terminating())
-        writeBlock(device, lvid(), lvid(partitionLength, timestamp))
+        writeBlock(device, lvid(), lvid(partitionLength, usedThrough + 1, timestamp, files.size, dirs.size))
 
         // AVDP 位于 256 和末尾两处。main VDS 从 19 开始，长度 0x2000。
         writeBlock(device, 256, avdp(256))
@@ -435,17 +435,21 @@ internal object UdfImageBuilder {
         return UdfTag.wrap(TAG_TD, r().tagVersion, 1, vds() + 5, d.copyOfRange(16, d.size))
     }
 
-    private fun lvid(partitionLength: Long, timestamp: UdfTimestamp): ByteArray {
-        val d = ByteArray(512)
-        timestamp.toBytes().copyInto(d, 16)
-        put32(d, 28, 1)
-        put64(d, 32, 0)
-        put32(d, 40, 1)
-        put32(d, 44, 0)
-        put32(d, 48, 0)
-        put32(d, 52, partitionLength.toInt())
-        return UdfTag.wrap(TAG_LVID, r().tagVersion, 1, lvid(), d.copyOfRange(16, d.size))
-    }
+    private fun lvid(
+        partitionLength: Long,
+        usedBlocks: Long,
+        timestamp: UdfTimestamp,
+        numFiles: Int,
+        numDirs: Int,
+    ): ByteArray = UdfLvid.build(
+        tagVersion = r().tagVersion,
+        location = lvid(),
+        timestamp = timestamp,
+        partitions = listOf(UdfLvid.Partition(partitionLength - usedBlocks, usedBlocks)),
+        numFiles = numFiles,
+        numDirs = numDirs,
+        revision = r(),
+    )
 
     private fun avdp(location: Long): ByteArray {
         val d = ByteArray(512)

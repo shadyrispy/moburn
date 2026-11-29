@@ -1,4 +1,4 @@
-# プッシュとプルリクエストのたびに、単体テストとビルドが通るかを確かめる
+# 每次推送和 PR 都验证单元测试与构建
 name: Build
 
 on:
@@ -28,8 +28,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # compileSdk 37(Android 17)の SDK は、GitHub の実行環境にまだ入っていないので入れる
-      # (配られている名前は platforms;android-37.0 など。AGP は platforms/android-37 を探すので、その名前でも置く。Termux と同じ)
+      # GitHub runner 还没有 compileSdk 37（Android 17）的 SDK，先安装。
+      # 发行包名可能是 platforms;android-37.0；AGP 查找 platforms/android-37，所以做同名义链接/改名。
       - name: Install Android SDK platform 37
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -42,7 +42,7 @@ jobs:
             name=${pkg#platforms;}
             [ "$name" = "android-37" ] || cp -r "$d/$name" "$d/android-37"
             echo "--- package.xml of $name:"; cat "$d/$name/package.xml"; echo
-            # 配られている package.xml からは API の番号を読み取れないことがあるので、android-36 のものを 37 に書き換えて使う
+            # 发行包的 package.xml 可能读不到 API 编号；复制 android-36 的 package.xml 并改为 37。
             [ -d "$d/android-36" ] || yes | "$sdk" --install "platforms;android-36" > /dev/null
             sed -e 's#platforms;android-36#platforms;android-37#' \
                 -e 's#<api-level>36</api-level>#<api-level>37</api-level>#' \
@@ -51,11 +51,14 @@ jobs:
           fi
           ls "$d"
 
-      # Gradle のキャッシュと、gradle-wrapper.jar が正規のものかの確認
+      # 设置 Gradle 缓存并校验 wrapper jar
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 以後の開発はデータAppのみ。主App(app/legacy)はテスト・ビルドしない。
+      # 本仓库只维护数据 App；以下任务全部针对数据 App 和引擎库。
+      - name: Run Android Lint
+        run: ./gradlew --no-daemon :app:lintDebug :ucrt-disc-core:lintDebug
+
       - name: Run MOBURN app and core library unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest :ucrt-disc-core:testDebugUnitTest
 
@@ -69,12 +72,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
-      - name: Upload test reports
+      - name: Upload test and lint reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: data-app-test-reports
+          name: data-app-test-and-lint-reports
           path: |
             app/build/reports/tests/
+            app/build/reports/lint-results-debug.txt
+            app/build/reports/lint-results-debug.html
             ucrt-disc-core/build/reports/tests/
+            ucrt-disc-core/build/reports/lint-results-debug.txt
+            ucrt-disc-core/build/reports/lint-results-debug.html
           retention-days: 14

@@ -268,7 +268,18 @@ object UdfBridgeWriter {
         writeBlock(device, UDF_VDS_LBA + 3, lvd(volumeId))
         writeBlock(device, UDF_VDS_LBA + 4, usd())
         writeBlock(device, UDF_VDS_LBA + 5, terminating())
-        writeBlock(device, UDF_VDS_LBA + 6, lvid(partitionLength, usedThrough + 1, timestamp))
+        writeBlock(
+            device, UDF_VDS_LBA + 6,
+            UdfLvid.build(
+                tagVersion = rev.tagVersion,
+                location = UDF_VDS_LBA + 6,
+                timestamp = timestamp,
+                partitions = listOf(UdfLvid.Partition(partitionLength - (usedThrough + 1), usedThrough + 1)),
+                numFiles = filePlans.size,
+                numDirs = dirPlans.size,
+                revision = rev,
+            ),
+        )
 
         writeBlock(device, AVDP_LBA, avdpDescriptor(AVDP_LBA))
         writeBlock(device, capacity - 256, avdpDescriptor(capacity - 256))
@@ -722,17 +733,6 @@ object UdfBridgeWriter {
         return UdfTag.wrap(TAG_TD, rev.tagVersion, 1, UDF_VDS_LBA + 5, d.copyOfRange(16, d.size))
     }
 
-    private fun lvid(partitionLength: Long, usedBlocks: Long, timestamp: UdfTimestamp): ByteArray {
-        val d = ByteArray(512)
-        timestamp.toBytes().copyInto(d, 16)
-        put32(d, 28, 1) // closed
-        put64(d, 32, 0)
-        put32(d, 72, 1) // number of partitions
-        put32(d, 76, (partitionLength - usedBlocks).toInt()) // free space
-        put32(d, 80, usedBlocks.toInt()) // space used
-        UdfEntityId(identifier = "*MOBURN UDF").toBytes().copyInto(d, 84)
-        return UdfTag.wrap(TAG_LVID, rev.tagVersion, 1, UDF_VDS_LBA + 6, d.copyOfRange(16, d.size))
-    }
 
     private fun avdpDescriptor(location: Long): ByteArray {
         val d = ByteArray(512)
@@ -867,6 +867,10 @@ object UdfBridgeWriter {
             if (fid.size > size) throw IOException("UDF FID size exceeds plan")
             fid.copyInto(out, block * SECTOR + off)
             off += aligned
+            if (off >= SECTOR) {
+                block++
+                off -= SECTOR
+            }
         }
 
         // 父目录。名称为空，characteristics 置 parent + directory 位
@@ -914,9 +918,9 @@ object UdfBridgeWriter {
         var off = 0
         for (size in fidSizes) {
             off += align4(size)
-            if (off > SECTOR) {
+            if (off >= SECTOR) {
                 blocks++
-                off %= SECTOR
+                off -= SECTOR
             }
         }
         return blocks
@@ -927,9 +931,9 @@ object UdfBridgeWriter {
         var off = 0
         for (size in fidSizes) {
             off += align4(size)
-            if (off > SECTOR) {
+            if (off >= SECTOR) {
                 block++
-                off %= SECTOR
+                off -= SECTOR
             }
         }
         return block * SECTOR + off

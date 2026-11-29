@@ -22,6 +22,11 @@ object ScsiCdb {
         ((count shr 8) and 0xFF).toInt(), (count and 0xFF).toInt(), 0, 0,
     )
 
+    /** READ DISC INFORMATION。msf=true 时 byte1 的 MSF 位有效（CD 用） */
+    fun readDiscInfo(msf: Boolean): ByteArray = cdb(
+        0x51, if (msf) 0x02 else 0x00, 0, 0, 0, 0, 0, 0, 34, 0,
+    )
+
     /** READ TRACK INFORMATION。track = 0xFF 表示不可见轨道（下一个可写位置） */
     fun readTrackInfo(track: Int): ByteArray =
         cdb(0x52, 0x01, 0, 0, 0, track, 0, 0, 36, 0)
@@ -47,6 +52,14 @@ object ScsiCdb {
 
     fun preventMediumRemoval(prevent: Boolean): ByteArray =
         cdb(0x1E, 0, 0, 0, if (prevent) 1 else 0, 0)
+
+    /**
+     * BLANK。minimal=true 是快速最小擦除（type 8 + IMMED=0x11）；
+     * false 是完整擦除（type 0，不带 IMMED=0x00）。
+     */
+    fun blank(minimal: Boolean): ByteArray = cdb(
+        0xA1, if (minimal) 0x11 else 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    )
 
     /** CLOSE TRACK/SESSION。func 1 = track，2 = session。immed=false 时等待完成 */
     fun closeTrackSession(func: Int, track: Int = 0, immed: Boolean = true): ByteArray = cdb(

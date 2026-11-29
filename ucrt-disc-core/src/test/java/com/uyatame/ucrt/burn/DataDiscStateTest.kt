@@ -97,6 +97,14 @@ class DataDiscStateTest {
     }
 
     @Test
+    fun dvdPlusRwIsOverwriteMedia() {
+        assertTrue(DataBurner.isSupportedProfile(DataBurner.DVD_PLUS_RW, 0))
+        assertTrue(state(DataBurner.DVD_PLUS_RW, 0, overwrite = true).writable)
+        assertTrue(state(DataBurner.DVD_PLUS_RW, 2, overwrite = true).appendable)
+        assertTrue(state(DataBurner.DVD_PLUS_RW, 2, overwrite = true).canErase)
+    }
+
+    @Test
     fun rewriteableP2MediaIsWritableWhenBlank() {
         assertTrue(state(DataBurner.DVD_RAM, 0, overwrite = true).writable)
         assertTrue(state(DataBurner.BD_RE, 0, overwrite = true).writable)

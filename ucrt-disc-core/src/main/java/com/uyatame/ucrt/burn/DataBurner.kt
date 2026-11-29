@@ -48,7 +48,7 @@ class DataDiscState(
     /** 从追加写入位置看，已使用扇区数的估计值 */
     val usedSectors: Long,
     /**
-     * 可覆写的盘（DVD-RW restricted overwrite / DVD+RW）。
+     * 可覆写盘（DVD-RW RO / DVD+RW / DVD-RAM / BD-RE）。
      * 不增加会话，在原地把 ISO 逐步扩展（保留旧文件的实际数据）。
      */
     val overwrite: Boolean,
@@ -96,7 +96,7 @@ class DataBurnOptions(
     val verify: Boolean = true,
     /** 写入速度（倍速）。为 0 时使用偏安全的默认值（CD 8x / DVD 4x） */
     val speedX: Int = 0,
-    val volumeId: String = "UCRT_DATA",
+    val volumeId: String = "MOBURN_DATA",
     /** 测试用的覆写指定。-1 时由驱动器决定 */
     val sessionStartOverride: Long = -1,
     /** 文件系统。ISO9660 以外的类型会生成 UDF 镜像并进行 raw 写入 */
@@ -126,8 +126,8 @@ class RawImageBurnResult(
  *
  * - 空盘：单会话
  * - 追加写入：用 IsoReader 读取既有会话，只把新文件写入新会话
- * - CD-R 用 TAO + 2048 字节，DVD-R 用 RESERVE TRACK + 2048 字节
- * - 写入后关闭会话（finalize=false 时保持可追加写入）
+ * - CD-R 用 TAO + 2048 字节；DVD-R/DVD+R/BD 等按对应数据包大小写入。
+ * - 写入后关闭会话（finalize=false 时保持可追加写入）。
  */
 class DataBurner(
     private val drive: UsbScsiDrive,
@@ -802,9 +802,8 @@ class DataBurner(
     }
 
     /**
-     * 调试用：把现成的 UDF/ISO 镜像原样作为单个会话写入。
-     * 仅面向擦除后的空 DVD-RW（sequential / restricted overwrite）。
-     * 正常的应用路径不使用。
+     * 把现成的 UDF/ISO 镜像作为单个会话写入空白 write-once 盘，
+     * 或写入已格式化的空白可覆写盘。App 的 UDF 写入路径使用该入口。
      */
     fun burnRawImage(
         image: File,
@@ -1221,6 +1220,6 @@ class DataBurner(
                 throw e
             }
         }
-        throw IOException("drive did not respond after writing", last)
+        throw IOException("drive did not become ready (timeout)", last)
     }
 }

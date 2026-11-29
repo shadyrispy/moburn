@@ -116,7 +116,7 @@ class UsbScsiDrive private constructor(
             0x40 -> "BD-ROM"
             0x41, 0x42 -> "BD-R"
             0x43 -> "BD-RE"
-            else -> S(R.string.unknown_0x).format(p)
+            else -> S(R.string.unknown_0x, p)
         }
     }
 
@@ -199,7 +199,8 @@ class UsbScsiDrive private constructor(
                 throw ScsiException(-1, 0, 0, S(R.string.usb_receive_failed_drive_may))
             }
         }
-        if (ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).int != 0x53425355) {
+        val bbCsw = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN)
+        if (bbCsw.int != 0x53425355 || bbCsw.getInt(4) != t) {
             resetRecovery()
             throw ScsiException(-1, 0, 0, S(R.string.invalid_usb_response))
         }
@@ -219,7 +220,7 @@ class UsbScsiDrive private constructor(
             val key = s[2].toInt() and 0x0F
             val asc = s[12].toInt() and 0xFF
             val ascq = s[13].toInt() and 0xFF
-            val msg = S(R.string.scsi_error_key_asc).format(key, asc, ascq) + " ($op)"
+            val msg = S(R.string.scsi_error_key_asc, key, asc, ascq) + " ($op)"
             logger?.invoke(msg)
             throw ScsiException(key, asc, ascq, msg)
         }
@@ -269,7 +270,8 @@ class UsbScsiDrive private constructor(
                 throw ScsiException(-1, 0, 0, S(R.string.usb_receive_failed_drive_may))
             }
         }
-        if (ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).int != 0x53425355) {
+        val bbCsw = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN)
+        if (bbCsw.int != 0x53425355 || bbCsw.getInt(4) != t) {
             resetRecovery()
             throw ScsiException(-1, 0, 0, S(R.string.invalid_usb_response))
         }
@@ -288,7 +290,7 @@ class UsbScsiDrive private constructor(
             val key = s[2].toInt() and 0x0F
             val asc = s[12].toInt() and 0xFF
             val ascq = s[13].toInt() and 0xFF
-            val msg = S(R.string.scsi_error_key_asc).format(key, asc, ascq) + " ($op)"
+            val msg = S(R.string.scsi_error_key_asc, key, asc, ascq) + " ($op)"
             logger?.invoke(msg)
             throw ScsiException(key, asc, ascq, msg)
         }
@@ -417,7 +419,7 @@ class UsbScsiDrive private constructor(
      * 20～23 是“可写入的最后导出区起始位置”，即使是空盘也能得知盘的容量。
      */
     fun readDiscInfo(msf: Boolean = true): DiscInfo {
-        val d = execute(cdb(0x51, 0, 0, 0, 0, 0, 0, 0, 34, 0), 34)
+        val d = execute(ScsiCdb.readDiscInfo(msf), 34)
         if (d.size < 24) throw ScsiException(-1, 0, 0, S(R.string.disc_information_response_too_short))
         val status = d[2].toInt() and 0x03
         val lastSessionState = (d[2].toInt() shr 2) and 0x03
@@ -675,7 +677,7 @@ class UsbScsiDrive private constructor(
         // 完全擦除在 4.7GB 上需要 15～30 分钟。若 10 分钟就中断，
         // 驱动器还在擦除中，而应用却按失败处理。
         val timeout = if (minimal) 10 * 60_000 else 45 * 60_000
-        execute(cdb(0xA1, 0x10 or (if (minimal) 0x01 else 0x00), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, timeout = timeout)
+        execute(ScsiCdb.blank(minimal), 0, timeout = timeout)
     }
 
     fun eject() {

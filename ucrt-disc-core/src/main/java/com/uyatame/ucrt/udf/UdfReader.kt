@@ -225,6 +225,7 @@ object UdfReader {
         if (tagId(fsd) != 256) {
             throw IOException("UDF: File Set Descriptor not found (tag=${tagId(fsd)}, part=${fsdAd.partition}, block=${fsdAd.block})")
         }
+
         val rootAd = longAd(fsd, 400)
         val rootIcb = readIcb(ctx, rootAd.partition, rootAd.block)
 
@@ -508,6 +509,7 @@ object UdfReader {
         if (tag != 261 && tag != 266) {
             throw IOException("UDF: invalid ICB tag (tag=$tag)")
         }
+
         val fileType = first[off + 16 + 11].toInt() and 0xFF
         val allocType = u16(first, off + 16 + 18) and 0x03
         val infoLength = u64(first, off + 56)

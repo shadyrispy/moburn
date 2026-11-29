@@ -221,7 +221,7 @@ object HfsReader {
             if (e.id in privateDirIds) continue
             val d = IsoDir(e.name)
             d.isNew = false
-            dirs.putIfAbsent(e.id, d)
+            if (!dirs.containsKey(e.id)) dirs[e.id] = d
         }
         // 再挂接到父目录
         for (e in entries) {

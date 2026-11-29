@@ -10,6 +10,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 
 class DataApp : Application() {
     override fun onCreate() {
@@ -103,9 +105,18 @@ class DataBurnService : Service() {
         // 每次进度都调用 startForegroundService 的话，服务会被逐个包重新
         // 启动一遍。这里直接更新已启动的通知。
         fun update(ctx: Context, text: String, pct: Int) {
+            // Android 13+ 用户可能拒绝通知权限；此时进度更新失败不应影响刻录。
+            if (
+                Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
             runCatching { NotificationManagerCompat.from(ctx).notify(ID, buildNotification(ctx, text, pct)) }
         }
 
+        @android.annotation.SuppressLint("ImplicitSamInstance")
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, DataBurnService::class.java))
 
         private fun send(ctx: Context, text: String, pct: Int) {

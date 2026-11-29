@@ -16,6 +16,7 @@
 ```bash
 mise install
 mise run test    # :app + :ucrt-disc-core 单元测试
+mise run lint    # :app + :ucrt-disc-core Android Lint
 mise run build   # :app:assembleDebug
 ```
 
@@ -40,5 +41,6 @@ release 需要 `keystore.properties`（不入库）；上架清单和商店素�
 ## 修改之后
 
 1. `mise run test`
-2. `mise run build`
+2. `mise run lint`
+3. `mise run build`
 3. 面向用户的变更写 CHANGELOG.md（中文）；上架材料不要提交到 Git

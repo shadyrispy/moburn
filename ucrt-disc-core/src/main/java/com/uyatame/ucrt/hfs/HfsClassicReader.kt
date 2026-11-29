@@ -289,24 +289,35 @@ object HfsClassicReader {
             val base = allocBase + extStartBlock * allocBlockSize
             if (isCatalogHeader(bytes, base)) return base
         }
+        val chunkBytes = 64 * SECTOR
         var off = 0L
         while (off < scanLimit) {
-            if (isCatalogHeader(bytes, off)) return off
-            off += ALLOC_SECTOR
+            val length = minOf(chunkBytes.toLong(), scanLimit - off).toInt()
+            val data = bytes.read(off, length)
+            var i = 0
+            while (i + ALLOC_SECTOR <= data.size) {
+                if (isCatalogHeaderAt(data, i)) return off + i
+                i += ALLOC_SECTOR
+            }
+            off += length
         }
         return null
     }
 
     private fun isCatalogHeader(bytes: Bytes, base: Long): Boolean = runCatching {
-        val d = bytes.read(base, 512)
-        if ((d[8].toInt() and 0xFF) != 1) return false
-        val rec = 14
-        val nodeSize = u16(d, rec + 18)
-        val total = u32(d, rec + 22).toInt()
-        val root = u32(d, rec + 2).toInt()
-        val btreeType = d[rec + 36].toInt() and 0xFF
-        nodeSize in 512..65536 && total > 0 && root > 0 && btreeType == 0
+        isCatalogHeaderAt(bytes.read(base, 512), 0)
     }.getOrDefault(false)
+
+    private fun isCatalogHeaderAt(d: ByteArray, off: Int): Boolean {
+        if (off + 512 > d.size) return false
+        if ((d[off + 8].toInt() and 0xFF) != 1) return false
+        val rec = 14
+        val nodeSize = u16(d, off + rec + 18)
+        val total = u32(d, off + rec + 22).toInt()
+        val root = u32(d, off + rec + 2).toInt()
+        val btreeType = d[off + rec + 36].toInt() and 0xFF
+        return nodeSize in 512..65536 && total > 0 && root > 0 && btreeType == 0
+    }
 
     private fun readCatalog(
         bytes: Bytes,

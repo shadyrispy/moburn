@@ -9,9 +9,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.hardware.usb.UsbDevice
@@ -23,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
@@ -61,6 +64,7 @@ private fun pendingFlags(): Int =
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     } else PendingIntent.FLAG_UPDATE_CURRENT
 
+@SuppressLint("StaticFieldLeak")
 class DataViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx: Context = app
     private val usb by lazy { ctx.getSystemService(Context.USB_SERVICE) as UsbManager }
@@ -324,7 +328,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 dataBurnBytes += merged.bytes
                 dataBurnHasItems = dataBurnRoot.children.isNotEmpty()
                 dataBurnRevision++
-                if (merged.files in 1 until uris.size) {
+                if (merged.files < uris.size) {
                     dataBurnMessage = S(R.string.data_disc_files_skipped, uris.size - merged.files)
                 }
             } catch (e: Throwable) {
@@ -364,12 +368,20 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeDataItem(name: String) {
+        if (dataBurnScanning || dataBurnBusy || dataEraseBusy || dataRepairBusy) {
+            dataBurnMessage = S(R.string.data_disc_busy)
+            return
+        }
         val child = dataBurnRoot.find(name) ?: return
         dataBurnRoot.children.remove(child)
         refreshDataBurn()
     }
 
     fun clearDataBurn() {
+        if (dataBurnScanning || dataBurnBusy || dataEraseBusy || dataRepairBusy) {
+            dataBurnMessage = S(R.string.data_disc_busy)
+            return
+        }
         dataBurnRoot = IsoDir("")
         dataBurnMessage = ""
         dataBurnResult = null
@@ -449,7 +461,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             dataBurnMessage = "raw image: another operation is running"
             return
         }
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             // 启动后 USB 的打开和 probe 可能尚未完成
             var waited = 0
             while (drive == null && waited < 30_000) {
@@ -560,14 +572,19 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         verify: Boolean,
         filesystem: DataFilesystem = DataFilesystem.ISO9660,
     ) {
-        if (dataBurnBusy || dataBurnScanning) return
+        if (dataBurnBusy || dataBurnScanning || dataEraseBusy || dataRepairBusy ||
+            dataDiscProbing || discCopyBusy || discReadLoading
+        ) {
+            dataBurnMessage = S(R.string.data_disc_busy)
+            return
+        }
         val d = drive ?: run {
             dataBurnMessage = S(R.string.data_disc_connect)
             return
         }
         if (dataBurnCount == 0) return
         if (filesystem != DataFilesystem.ISO9660 && testWrite) {
-            dataBurnMessage = "UDF test write is not supported"
+            dataBurnMessage = S(R.string.data_disc_udf_test_write_not_supported)
             return
         }
         val maxFileSize = dataBurnRoot.walkFiles().maxOfOrNull { it.size } ?: 0L
@@ -834,7 +851,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 读取 ----
     fun loadDiscTree() {
-        if (discReadLoading || discCopyBusy) return
+        if (discReadLoading || discCopyBusy || dataBurnBusy || dataEraseBusy ||
+            dataRepairBusy || dataBurnScanning || dataDiscProbing
+        ) {
+            discReadError = S(R.string.data_disc_busy)
+            return
+        }
         val d = drive ?: run { discReadError = S(R.string.data_disc_connect); return }
         discReadLoading = true
         discReadError = ""
@@ -901,13 +923,18 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         copyDiscEntries(discEntries.filter { !it.isDir && it.path in paths }, dest)
     }
 
-    /** 只把选中的文件复制到 Download/UCRT（不经 SAF 的文件夹选择） */
+    /** 只把选中的文件复制到 Download/MOBURN（不经 SAF 的文件夹选择） */
     fun copyDiscSelectedToDownloads(paths: Set<String>) {
         copyDiscEntries(discEntries.filter { !it.isDir && it.path in paths }, null)
     }
 
     private fun copyDiscEntries(entries: List<DiscEntry>, dest: Uri?) {
-        if (discCopyBusy || entries.isEmpty()) return
+        if (discCopyBusy || entries.isEmpty() || dataBurnBusy || dataEraseBusy ||
+            dataRepairBusy || dataBurnScanning || dataDiscProbing || discReadLoading
+        ) {
+            if (entries.isNotEmpty()) discCopyMessage = S(R.string.data_disc_busy)
+            return
+        }
         val d = drive ?: run { discCopyMessage = S(R.string.data_disc_connect); return }
         discCopyBusy = true
         discCopyProgress = 0f
@@ -977,9 +1004,10 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelDiscCopy() { if (discCopyBusy) copyJob?.cancel() }
 
     /**
-     * 直接复制到 Download/UCRT（Android 10 及以上）。
+     * 直接复制到 Download/MOBURN（Android 10 及以上）。
      * 不弹出 SAF 的文件夹选择，因此也无需新建文件夹。
      */
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun copyToDownloads(
         entries: List<DiscEntry>,
         reader: DataReader,
@@ -993,7 +1021,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             val f = e.file ?: continue
             val relDir = buildString {
                 append(Environment.DIRECTORY_DOWNLOADS)
-                append("/UCRT")
+                append("/MOBURN")
                 val dir = e.path.substringBeforeLast('/', "")
                 if (dir.isNotEmpty()) {
                     append('/')
@@ -1024,7 +1052,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Download/UCRT 中存在同名文件时追加 (2) 等后缀 */
+    /** Download/MOBURN 中存在同名文件时追加 (2) 等后缀 */
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun uniqueMediaName(resolver: ContentResolver, relDir: String, name: String): String {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.MediaColumns._ID)

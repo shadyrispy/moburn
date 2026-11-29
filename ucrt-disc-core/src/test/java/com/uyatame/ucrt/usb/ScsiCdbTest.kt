@@ -23,6 +23,12 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun readDiscInfoUsesMsfBit() {
+        assertArrayEquals(hex("51 02 00 00 00 00 00 00 22 00"), ScsiCdb.readDiscInfo(msf = true))
+        assertArrayEquals(hex("51 00 00 00 00 00 00 00 22 00"), ScsiCdb.readDiscInfo(msf = false))
+    }
+
+    @Test
     fun readTrackInfo() {
         assertArrayEquals(hex("52 01 00 00 00 FF 00 00 24 00"), ScsiCdb.readTrackInfo(0xFF))
         assertArrayEquals(hex("52 01 00 00 00 02 00 00 24 00"), ScsiCdb.readTrackInfo(2))
@@ -51,6 +57,18 @@ class ScsiCdbTest {
         assertArrayEquals(hex("1E 00 00 00 00 00"), ScsiCdb.preventMediumRemoval(false))
         assertArrayEquals(hex("5B 01 02 00 00 00 00 00 00 00"), ScsiCdb.closeTrackSession(2))
         assertArrayEquals(hex("5B 01 01 00 00 03 00 00 00 00"), ScsiCdb.closeTrackSession(1, 3))
+    }
+
+    @Test
+    fun blankCommandSelectsMinimalOrFullErase() {
+        assertArrayEquals(
+            hex("A1 11 00 00 00 00 00 00 00 00 00 00"),
+            ScsiCdb.blank(minimal = true),
+        )
+        assertArrayEquals(
+            hex("A1 00 00 00 00 00 00 00 00 00 00 00"),
+            ScsiCdb.blank(minimal = false),
+        )
     }
 
     @Test

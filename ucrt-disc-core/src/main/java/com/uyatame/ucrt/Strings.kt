@@ -1,9 +1,9 @@
 package com.uyatame.ucrt
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.os.Build
 import java.util.Locale
 
 /**
@@ -11,6 +11,7 @@ import java.util.Locale
  * 其他语言环境回退到英语。保留应用 Context，供界面和引擎处理共用。
  * 文案文件位于 ucrt-disc-core/src/main/res，由 app 使用。
  */
+@SuppressLint("StaticFieldLeak", "AppBundleLocaleChanges")
 object Strings {
     private lateinit var app: Context
     @Volatile private var cached: Pair<Locale, Resources>? = null
@@ -23,14 +24,9 @@ object Strings {
     fun res(): Resources {
         val loc = Locale.getDefault()
         cached?.let { if (it.first == loc) return it.second }
-        // 指定语言的 Resources 从 Android 4.2 开始支持；更早版本使用应用 Resources（系统语言）
-        val r = if (Build.VERSION.SDK_INT >= 17) {
-            val conf = Configuration(app.resources.configuration)
-            conf.setLocale(loc)
-            app.createConfigurationContext(conf).resources
-        } else {
-            app.resources
-        }
+        val conf = Configuration(app.resources.configuration)
+        conf.setLocale(loc)
+        val r = app.createConfigurationContext(conf).resources
         cached = loc to r
         return r
     }

@@ -2,6 +2,10 @@
 
 ## 未发布
 
+- 修复 ISO+UDF bridge 大目录中跨扇区 FID 的 tag location
+- 统一 UDF Logical Volume Integrity Descriptor 布局，修正快速/完整擦除和 CD 的 READ DISC INFORMATION
+- App 增加操作互斥、Android 13 通知权限请求、备份/迁移禁用规则；清理 DVD+RW 支持说明
+- CI 增加 Android Lint；磁盘/应用层清理过时品牌名和文案
 - 修复 ISO9660 大目录的目录记录跨越 2048 字节扇区的问题
 - 修复 ISO/UDF multi-extent 在非扇区对齐切分时文件数据错位的问题
 - 修复 DVD+R DL profile（0x2B）、BD-R RRM 容量、DVD-R/0x0B 数据包写入

@@ -29,7 +29,7 @@ object UdfWriter {
         UdfVatWriter.write(device, volumeId, timestamp, root, revision)
     }
 
-    /** ISO9660 + UDF 1.02 bridge（目前仅支持根目录下的普通文件）。 */
+    /** ISO9660 + Joliet + Rock Ridge + UDF 1.02 bridge。支持目录树和共享 extent。 */
     fun writeBridge(
         device: SectorDevice,
         volumeId: String,

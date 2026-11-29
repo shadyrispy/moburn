@@ -27,6 +27,29 @@ class UdfBridgeWriterTest {
 
     /** 大目录树超出 38..255 时，ISO 元数据应移到 UDF 分区内的数据之后 */
     @Test
+    fun largeUdfRootDirectorySpansBlocks() {
+        val out = File("build/tmp/bridge-large-udf-root.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val capacity = 16384L
+        val root = IsoDir("", 0)
+        val content = "x".toByteArray()
+        for (i in 0 until 700) {
+            val name = "file%04d-".format(i) + "a".repeat(34)
+            root.add(IsoFile(name, 0, content.size.toLong(), BytesIsoSource(content)))
+        }
+        SparseDiscDevice(out, blockSize = 2048, capacitySectors = capacity).use { dev ->
+            UdfBridgeWriter.write(dev, "MOBURNLARGEROOT", UdfTimestamp(2026, 11, 29, 12, 0, 0), root)
+            val uTree = UdfReader.read(dev, capacity - 1, capacity)
+            assertEquals(700, uTree.children.size)
+            val iTree = IsoReader.read(dev, 0)
+            assertEquals(700, iTree.children.size)
+            val f = uTree.children.first { it.name.startsWith("file0000-") } as IsoFile
+            assertArrayEquals(content, readAll(dev, f))
+        }
+    }
+
+    @Test
     fun largeTreeRelocatesIsoMetadataAfterUdfData() {
         val out = File("build/tmp/bridge-large-tree.iso")
         out.parentFile?.mkdirs()

@@ -4,6 +4,8 @@ import com.uyatame.moburn.R as AppR
 import com.uyatame.ucrt.R
 import com.uyatame.ucrt.S
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -41,7 +43,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.uyatame.ucrt.burn.DataDiscState
 import com.uyatame.ucrt.burn.DataFilesystem
 import com.uyatame.ucrt.iso.IsoDir
@@ -115,6 +118,25 @@ fun DataScreen(vm: DataViewModel) {
     val pickDestination = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null && pendingCopyPaths.isNotEmpty()) vm.copyDiscSelected(pendingCopyPaths, uri)
         pendingCopyPaths = emptySet()
+    }
+
+    val context = LocalContext.current
+    var notificationPermissionAsked by remember { mutableStateOf(false) }
+    val requestNotificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // Android 13+ 的前台服务进度通知需要运行时授权。
+    // 先在进入界面时请求；拒绝后写入仍可继续，但进度通知可能不显示。
+    LaunchedEffect(Unit) {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            !notificationPermissionAsked &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionAsked = true
+            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     var showPick by remember { mutableStateOf(false) }
@@ -1201,7 +1223,7 @@ private fun BottomDock(
                     )
                 }
                 Icon(
-                    Icons.Filled.KeyboardArrowRight,
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     null,
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -1447,7 +1469,7 @@ private fun PickOption(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Icon(Icons.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
 }

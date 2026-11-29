@@ -18,8 +18,8 @@ import java.util.Locale
 class IsoWriteOptions(
     /** 新会话的起始 LBA（空盘为 0）。PVD 放在 sessionStart + 16 */
     val sessionStart: Long,
-    val volumeId: String = "UCRT_DATA",
-    val applicationId: String = "UCRT",
+    val volumeId: String = "MOBURN_DATA",
+    val applicationId: String = "MOBURN",
     /** Unix epoch 秒 */
     val now: Long = System.currentTimeMillis() / 1000,
     val rockRidge: Boolean = true,
@@ -493,11 +493,11 @@ object IsoWriter {
         val filePlan: FilePlan? = null,
         val dot: Dot = Dot.NONE,
         val rootDot: Boolean = false,
-        /** マルチエクステント時の開始セクター(ファイル先頭から) */
+        /** multi-extent 时相对于文件开头的起始扇区 */
         val extentSectorOffset: Long = 0,
-        /** このレコードが表すバイト数。-1 ならファイル全体 */
+        /** 该记录表示的字节数；-1 表示整个文件 */
         val recordSize: Long = -1,
-        /** まだ後続の extent がある(フラグ 0x80) */
+        /** 还有后续 extent（flag 0x80） */
         val multiExtent: Boolean = false,
     )
 
@@ -785,7 +785,7 @@ object IsoWriter {
         d[0] = (if (joliet) 2 else 1).toByte()
         "CD001".toByteArray(Charsets.US_ASCII).copyInto(d, 1)
         d[6] = 1
-        if (joliet) ucs2(d, 8, 32, "UCRT") else ascii(d, 8, 32, "UCRT")
+        if (joliet) ucs2(d, 8, 32, "MOBURN") else ascii(d, 8, 32, "MOBURN")
         if (joliet) ucs2(d, 40, 32, opt.volumeId) else ascii(d, 40, 32, opt.volumeId)
         // 72-79 未使用，80-87 是 Volume Space Size（8 字节、两端表示）
         both32(total).copyInto(d, 80)
@@ -814,7 +814,7 @@ object IsoWriter {
         rootRec.copyInto(d, 156)
         // 190-317 volume set ID、318-445 publisher、446-573 data preparer、574-701 application ID
         if (joliet) {
-            ucs2(d, 190, 128, "UCRT")
+            ucs2(d, 190, 128, "MOBURN")
             ucs2(d, 318, 128, "")
             ucs2(d, 446, 128, "")
             ucs2(d, 574, 128, opt.applicationId)
@@ -823,7 +823,7 @@ object IsoWriter {
             ucs2(d, 739, 37, "")
             ucs2(d, 776, 37, "")
         } else {
-            ascii(d, 190, 128, "UCRT")
+            ascii(d, 190, 128, "MOBURN")
             ascii(d, 318, 128, "")
             ascii(d, 446, 128, "")
             ascii(d, 574, 128, opt.applicationId)

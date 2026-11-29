@@ -1,25 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="PluralsCandidate">
     <string name="cannot_claim_interface">"Cannot claim the interface"</string>
     <string name="cannot_open_device">"Cannot open the device"</string>
     <string name="cannot_read_write_parameters">"Cannot read write parameters"</string>
     <string name="csw_receive_failed">"%1$s: CSW receive failed"</string>
-    <string name="data_disc">"移刻"</string>
+    <string name="data_disc">"MOBURN data disc"</string>
     <string name="data_disc_add_files">"Add files"</string>
     <string name="data_disc_add_folder">"Add folder"</string>
-    <string name="data_disc_append_body">"Existing files are kept; files with the same name are replaced."</string>
     <string name="data_disc_append_note">"When appending, files already on the disc are kept; files with the same name are replaced. Only new files are written."</string>
-    <string name="data_disc_append_title">"Writing to session %1$d"</string>
     <string name="data_disc_audio_cd">"This is an audio CD. The data disc app cannot read it."</string>
+    <string name="data_disc_busy">"另一个操作正在进行。"</string>
+    <string name="data_disc_udf_test_write_not_supported">"UDF test write is not supported"</string>
     <string name="data_disc_cancel">"Cancel"</string>
-    <string name="data_disc_capacity">"%1$s / %2$s"</string>
-    <string name="data_disc_clear">"Clear"</string>
     <string name="data_disc_connect">"Connect the drive and insert a CD-R or DVD-R"</string>
     <string name="data_disc_connect_failed">"Could not connect to the drive: %1$s"</string>
     <string name="data_disc_continue_add">"Add more"</string>
-    <string name="data_disc_desc">"Write files to a CD-R or DVD-R as an ISO9660 data disc (Joliet / Rock Ridge). Existing files can be kept when appending."</string>
     <string name="data_disc_done">"Data disc written"</string>
-    <string name="data_disc_drive">"USB drive"</string>
     <string name="data_disc_drive_lost">"The drive was disconnected. The operation stopped."</string>
     <string name="data_disc_drive_missing">"Connect the drive and insert a disc"</string>
     <string name="data_disc_eject">"Eject"</string>
@@ -45,20 +42,14 @@
     <string name="data_disc_failed">"Could not write the data disc: %1$s"</string>
     <string name="data_disc_files_skipped">"%1$d file(s) were skipped (duplicate or unavailable)."</string>
     <string name="data_disc_finalize">"Close the disc (no more appending)"</string>
-    <string name="data_disc_folder_empty">"The selected folder is empty or could not be read."</string>
-    <string name="data_disc_grow_body">"Existing files stay on the disc; new files are added without starting a new session. DVD-RW (restricted overwrite) and DVD+RW work this way."</string>
     <string name="data_disc_grow_note">"This is a single-session rewritable disc (DVD-RW RO / DVD+RW / DVD-RAM / BD-RE). Files already on the disc are kept and no session is added."</string>
     <string name="data_disc_grow_short">"keep existing files"</string>
-    <string name="data_disc_grow_title">"Grow this disc (single session)"</string>
     <string name="data_disc_hfs_readonly">"This is an HFS/HFS+ disc. Files can be read and copied, but the disc is read-only in this app."</string>
     <string name="data_disc_kicker">"MOBURN"</string>
     <string name="data_disc_need_full_erase">"This disc needs a full erase before writing (a quick erase is not enough)."</string>
-    <string name="data_disc_no_files">"Add files or a folder first"</string>
-    <string name="data_disc_no_files_added">"No files were added."</string>
     <string name="data_disc_off">"Off"</string>
     <string name="data_disc_on">"On"</string>
     <string name="data_disc_options">"Write options"</string>
-    <string name="data_disc_options_summary">"%1$s verification · %2$s close disc"</string>
     <string name="data_disc_format_udfbridge">"ISO+UDF bridge"</string>
     <string name="data_disc_format">"File system"</string>
     <string name="data_disc_format_iso">"ISO9660"</string>
@@ -85,7 +76,6 @@
     <string name="data_disc_repair">"Repair"</string>
     <string name="data_disc_repair_busy">"Wait for the current operation to finish before repairing."</string>
     <string name="data_disc_repair_confirm">"This writes the lead-out so other devices can read the disc. Files that were not fully written may be incomplete."</string>
-    <string name="data_disc_repair_done">"Session closed. Other devices should now be able to read the disc."</string>
     <string name="data_disc_repair_done_appendable">"Session closed. The disc can still be appended."</string>
     <string name="data_disc_repair_done_finalized">"Session closed. The drive finalized the disc, so it can no longer be appended."</string>
     <string name="data_disc_repair_failed">"Repair failed: %1$s"</string>
@@ -117,15 +107,9 @@
     <string name="data_disc_stop">"Stop"</string>
     <string name="data_disc_stop_confirm">"Stop writing? The disc may be left open or incomplete."</string>
     <string name="data_disc_stopped">"Writing stopped. Check the state of the disc before using it again."</string>
-    <string name="data_disc_subtitle">"CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+RW / DVD+R DL / DVD-RAM / BD-R / BD-RE data burning"</string>
-    <string name="data_disc_summary_keep">"Keep files on disc"</string>
-    <string name="data_disc_summary_target">"Destination"</string>
-    <string name="data_disc_summary_tip">"Do not unplug the drive or close the app while writing."</string>
-    <string name="data_disc_summary_title">"Burn summary"</string>
     <string name="data_disc_test_done">"Test write finished (nothing was written)"</string>
     <string name="data_disc_test_write">"Test write (no data is written)"</string>
     <string name="data_disc_test_write_short">"Test write"</string>
-    <string name="data_disc_top_items">"%1$d top-level items"</string>
     <string name="data_disc_udf_readonly">"This is a UDF-only disc. Files can be read and copied. To write, erase a rewritable disc and choose a UDF format."</string>
     <string name="data_disc_unsupported_fs">"This disc format is not supported (not ISO9660, UDF, or HFS+)."</string>
     <string name="data_disc_used">"%1$s used"</string>
@@ -137,7 +121,7 @@
     <string name="data_read_button">"Browse disc"</string>
     <string name="data_read_choose_folder">"Choose another folder"</string>
     <string name="data_read_close">"Close"</string>
-    <string name="data_read_copy_downloads">"Copy selected to Download/UCRT"</string>
+    <string name="data_read_copy_downloads">"Copy selected to Download/MOBURN"</string>
     <string name="data_read_copying">"Copying to phone…"</string>
     <string name="data_read_done">"Copied %1$d files"</string>
     <string name="data_read_empty">"No files on this disc"</string>
@@ -162,11 +146,11 @@
     <string name="no_writable_address_found">"No writable address found"</string>
     <string name="read_cd_switched_to_no">"READ CD: switched to no sector type"</string>
     <string name="scsi_command_failed">"SCSI command failed"</string>
-    <string name="scsi_error_key_asc" formatted="false">"SCSI error key=%X asc=%02X/%02X"</string>
+    <string name="scsi_error_key_asc">"SCSI error key=%X asc=%02X/%02X"</string>
     <string name="this_drive_only_supports_uas">"This drive only supports UAS and cannot be used"</string>
     <string name="toc_response_too_short">"TOC response too short"</string>
     <string name="track_information_response_too_short">"Track information response too short"</string>
-    <string name="unknown_0x" formatted="false">"Unknown (0x%02X)"</string>
+    <string name="unknown_0x">"Unknown (0x%02X)"</string>
     <string name="usb_access_was_denied">"USB access was denied"</string>
     <string name="usb_phase_error">"USB phase error"</string>
     <string name="usb_receive_failed_drive_may">"USB receive failed (the drive may not be getting enough power)"</string>

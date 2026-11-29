@@ -3,6 +3,7 @@ package com.uyatame.ucrt.iso
 import com.uyatame.ucrt.burn.SectorReader
 import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -77,6 +78,43 @@ class IsoReaderCeTest {
         out[3] = 1
         body.copyInto(out, 4)
         return out
+    }
+
+    @Test
+    fun unsupportedRockRidgeEntryDoesNotFailTheDisc() {
+        val data = ByteArray(sectors * block)
+
+        val pvd = ByteArray(block)
+        pvd[0] = 1
+        "CD001".toByteArray(StandardCharsets.US_ASCII).copyInto(pvd, 1)
+        pvd[6] = 1
+        both32(pvd, 80, sectors.toLong())
+        both16(pvd, 120, 1)
+        both16(pvd, 124, 1)
+        both16(pvd, 128, block)
+        record(byteArrayOf(0), 20, block.toLong(), dir = true).copyInto(pvd, 156)
+        pvd[881] = 1
+        pvd.copyInto(data, 16 * block)
+
+        val root = ByteArray(block)
+        var off = 0
+        val dot = record(
+            byteArrayOf(0), 20, block.toLong(), dir = true,
+            susp("SP", byteArrayOf(0xBE.toByte(), 0xEF.toByte(), 0)),
+        )
+        dot.copyInto(root, off)
+        off += dot.size
+        val file = record(
+            "LINK".toByteArray(StandardCharsets.US_ASCII), 40, 0, dir = false,
+            susp("SL", byteArrayOf(0x01, 0x01, 'a'.code.toByte())),
+        )
+        file.copyInto(root, off)
+        root.copyInto(data, 20 * block)
+
+        val tree = IsoReader.read(ArrayReader(data), 0)
+        val link = tree.children.single() as IsoFile
+        assertEquals("LINK", link.name)
+        assertTrue(link.readError?.contains("symlink") == true || link.readError?.contains("SL") == true)
     }
 
     @Test

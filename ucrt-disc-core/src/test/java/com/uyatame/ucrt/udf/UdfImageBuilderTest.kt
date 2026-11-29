@@ -16,6 +16,31 @@ import org.junit.Test
 /** 验证 UDF 1.02 的最小镜像能被自己的读取器读出。 */
 class UdfImageBuilderTest {
     @Test
+    fun feObjectSizeUsesLogicalBlocks() {
+        val out = File("build/tmp/min-udf102-objectsize.iso")
+        out.parentFile?.mkdirs()
+        if (out.exists()) out.delete()
+        val content = "hello UDF builder\n".toByteArray()
+        SparseDiscDevice(out, blockSize = 2048, capacitySectors = 4096).use { dev ->
+            UdfImageBuilder.write(dev, "MOBURN", UdfTimestamp(2026, 11, 29, 10, 45, 0), listOf(UdfImageFile("test.txt", content)))
+            // 找到普通文件的 FE（tag 261、file type 5），验证 objectSize 是逻辑块数。
+            var checked = false
+            for (lba in 0 until dev.capacitySectors) {
+                val d = dev.read(lba, 1)
+                val tag = (d[0].toInt() and 0xFF) or ((d[1].toInt() and 0xFF) shl 8)
+                if (tag == 261 && (d[16 + 11].toInt() and 0xFF) == 5) {
+                    val objectSize = java.nio.ByteBuffer.wrap(d, 64, 8)
+                        .order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+                    assertEquals(((content.size + 2047) / 2048).toLong(), objectSize)
+                    checked = true
+                    break
+                }
+            }
+            assertTrue(checked)
+        }
+    }
+
+    @Test
     fun largeRootDirectorySpansBlocks() {
         val out = File("build/tmp/min-udf102-large.iso")
         out.parentFile?.mkdirs()

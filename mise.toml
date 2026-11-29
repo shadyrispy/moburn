@@ -34,3 +34,13 @@ else
   ./gradlew --no-daemon :app:assembleRelease
 fi
 """
+
+[tasks.lint]
+description = "移刻/MOBURN 的 Android Lint"
+run = """
+if [ -f .gradle/init/mirrors.gradle.kts ]; then
+  ./gradlew --no-daemon --init-script .gradle/init/mirrors.gradle.kts :app:lintDebug :ucrt-disc-core:lintDebug
+else
+  ./gradlew --no-daemon :app:lintDebug :ucrt-disc-core:lintDebug
+fi
+"""

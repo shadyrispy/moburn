@@ -99,7 +99,7 @@ class RawImagePlanTest {
 
     @Test
     fun overwriteMediaAlsoUses32KiBPacket() {
-        val plan = RawImagePlanner.plan(image, state(0x001A, overwrite = true))
+        val plan = RawImagePlanner.plan(image, state(DataBurner.DVD_PLUS_RW, overwrite = true))
         assertEquals(544, plan.paddedSectors)
         assertEquals(16, plan.packetSectors)
     }

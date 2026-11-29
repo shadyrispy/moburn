@@ -24,6 +24,11 @@ android {
         localeFilters += listOf("en", "zh-rCN")
     }
 
+    // 只随 App 打包中英资源，不按语言拆分 AAB；运行时创建 Configuration Context。
+    bundle {
+        language { enableSplit = false }
+    }
+
     // 上架用签名密钥。keystore.properties 不提交到 Git。
     // 没有配置时 release 不签名（不要用 debug 密钥代替）。
     val keyProps = Properties().apply {
@@ -56,6 +61,11 @@ android {
     }
     packaging {
         resources.excludes += setOf("META-INF/versions/**", "META-INF/*.kotlin_module.bak")
+    }
+
+    lint {
+        // 最新 AndroidX 需要 AGP 9.x；在迁移工具链前禁用依赖版本提示。
+        disable += "GradleDependency"
     }
 }
 
