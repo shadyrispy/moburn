@@ -85,7 +85,7 @@ P0-4a / P0-4b 已完成。bridge 已支持到目录树。
 | DVD+R / +DL | 支持 0x1B / 0x2B | 剩余实机测试 |
 | DVD-RAM / BD-R / BD-RE | 支持 0x12 / 0x41 / 0x42 / 0x43 | 剩余实机测试 |
 | 追加写入 | ISO9660；可覆写盘走原地增长 | UDF 的 in-place / 多会话追加仍在 P3 |
-| 写入 UI | ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / 2.60 / VAT | 空白可覆写盘也能选择 UDF；已有内容时锁定 ISO |
+| 写入 UI | 自动格式：ISO9660+Joliet+Rock Ridge，超过 4GB 自动 UDF 1.02 | 用户不选择文件系统 |
 
 ## 3. 目标与非目标
 
@@ -227,7 +227,7 @@ N-1        AVDP (reserve)
 - **P0-4a**: 已完成。用 `UdfImageBuilder.writeTree` 生成了目录树、空目录、Unicode 名称，
   确认 macOS 挂载和 `fsck_udf -n` clean。
 - **P0-4b**: 用 `UdfBridgeWriter` 以 ISO+UDF 1.02 共享目录树和多个文件。确认 `UdfReader`/`IsoReader` 和 macOS mount。
-- **P0-5**: 在 App 中加入 ISO9660 / UDF bridge / UDF 1.02 / 2.01 / 2.50 / 2.60 / VAT 的选择，并接通 UDF 镜像生成→raw 写入路径。默认为 ISO+UDF bridge。
+- **P0-5**: App 已接通 ISO/UDF 镜像生成→raw 写入路径。用户界面不提供格式选择：普通内容自动 ISO9660+Joliet+Rock Ridge，超过 4GB 自动 UDF 1.02。
 - **P1-1（UDF 2.01）**: EFE、64 位尺寸和多 extent 已实现；用 1 MiB 切分测试了 3 MiB 文件的多 extent 读写。实际超过 4 GB 的单文件尚未做长时间读写测试。
 - **P2-2（介质/revision）**: 已实现到 DVD+R / DVD+R DL / DVD-RAM / BD-R / BD-RE 的 profile 与容量、
   BD-RE Quick Reformat / DVD-RAM Full Format 的 SCSI Format List、纯 UDF 2.50/2.60、

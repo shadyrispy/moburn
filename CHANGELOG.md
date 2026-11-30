@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 移除写入格式选择与格式摘要；普通内容自动使用 ISO9660+Joliet+Rock Ridge，超过 4 GB 自动使用 UDF 1.02
 - 修复 ISO+UDF bridge 大目录中跨扇区 FID 的 tag location
 - 统一 UDF Logical Volume Integrity Descriptor 布局，修正快速/完整擦除和 CD 的 READ DISC INFORMATION
 - App 增加操作互斥、Android 13 通知权限请求、备份/迁移禁用规则；清理 DVD+RW 支持说明

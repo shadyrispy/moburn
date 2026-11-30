@@ -570,7 +570,6 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         finalize: Boolean,
         testWrite: Boolean,
         verify: Boolean,
-        filesystem: DataFilesystem = DataFilesystem.ISO9660,
     ) {
         if (dataBurnBusy || dataBurnScanning || dataEraseBusy || dataRepairBusy ||
             dataDiscProbing || discCopyBusy || discReadLoading
@@ -583,19 +582,13 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (dataBurnCount == 0) return
-        if (filesystem != DataFilesystem.ISO9660 && testWrite) {
+        val maxFileSize = dataBurnRoot.walkFiles().maxOfOrNull { it.size } ?: 0L
+        val filesystem = DataWritePolicy.choose(dataDiscState, maxFileSize)
+        if (testWrite && filesystem != DataFilesystem.ISO9660) {
             dataBurnMessage = S(R.string.data_disc_udf_test_write_not_supported)
             return
         }
-        val maxFileSize = dataBurnRoot.walkFiles().maxOfOrNull { it.size } ?: 0L
-        val fileLimit = when (filesystem) {
-            // macOS 的 ISO9660 驱动不合并 multi-extent；大文件走 UDF。
-            DataFilesystem.ISO9660 -> 0xFFFF_FFFFL
-            // 1.02 bridge 与 VAT 写入器目前只支持单个 extent。
-            DataFilesystem.UDF_BRIDGE, DataFilesystem.UDF_VAT -> 0x3FFF_FFFFL
-            else -> Long.MAX_VALUE
-        }
-        if (maxFileSize > fileLimit) {
+        if (maxFileSize > DataWritePolicy.fileLimit(filesystem)) {
             dataBurnMessage = S(R.string.data_disc_file_too_large)
             return
         }

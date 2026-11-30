@@ -96,7 +96,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.uyatame.ucrt.burn.DataDiscState
-import com.uyatame.ucrt.burn.DataFilesystem
 import com.uyatame.ucrt.iso.IsoDir
 import com.uyatame.ucrt.iso.IsoFile
 
@@ -149,7 +148,6 @@ fun DataScreen(vm: DataViewModel) {
     var verify by remember { mutableStateOf(true) }
     var finalize by remember { mutableStateOf(false) }
     var testWrite by remember { mutableStateOf(false) }
-    var filesystem by remember { mutableStateOf(DataFilesystem.UDF_BRIDGE) }
     val density = LocalDensity.current
     var bottomBarPx by remember { mutableIntStateOf(0) }
 
@@ -173,15 +171,6 @@ fun DataScreen(vm: DataViewModel) {
     val canWrite = vm.dataBurnHasItems && vm.dataBurnCount > 0 &&
         state != null && state.supported && state.writable &&
         (state.status == 0 || state.appendable)
-    // 只有盘上已有内容时才锁定 ISO9660。空白可覆写盘（DVD-RW RO/DVD+RW/
-    // DVD-RAM/BD-RE）仍可选择 UDF 等格式。
-    val hasExistingData = state != null && state.status != 0
-    val effectiveFilesystem =
-        if (state?.appendable == true || (state?.overwrite == true && hasExistingData)) {
-            DataFilesystem.ISO9660
-        } else {
-            filesystem
-        }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -243,7 +232,6 @@ fun DataScreen(vm: DataViewModel) {
             verify = verify,
             finalize = finalize,
             testWrite = testWrite,
-            filesystem = effectiveFilesystem,
             onOptions = { showOptions = true },
             onWrite = {
                 val ow = state?.overwrite == true
@@ -251,7 +239,6 @@ fun DataScreen(vm: DataViewModel) {
                     finalize = if (ow) false else finalize,
                     testWrite = if (ow) false else testWrite,
                     verify = verify,
-                    filesystem = effectiveFilesystem,
                 )
             },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomBarPx = it.height },
@@ -279,15 +266,8 @@ fun DataScreen(vm: DataViewModel) {
             verify = verify,
             finalize = finalize,
             testWrite = testWrite,
-            filesystem = effectiveFilesystem,
-            overwrite = state?.overwrite == true && hasExistingData,
             grow = state?.overwrite == true,
-            appendable = state?.appendable == true,
             onVerify = { verify = it },
-            onFilesystem = {
-                filesystem = it
-                if (it != DataFilesystem.ISO9660) testWrite = false
-            },
             onFinalize = { finalize = it },
             onTest = {
                 testWrite = it
@@ -482,10 +462,7 @@ private fun DiscHero(
                 }
                 if (state != null) {
                     val info = buildString {
-                        append(
-                            if ((state.udfOnly || state.hfsOnly) && state.filesystem.isNotEmpty()) state.filesystem
-                            else state.profileName,
-                        )
+                        append(state.profileName)
                         if (state.sessions > 0) {
                             append(" · ")
                             append(S(R.string.data_disc_sessions, state.sessions))
@@ -649,8 +626,6 @@ private fun HeroAction(
 private fun StatusPill(state: DataDiscState) {
     val colors = MaterialTheme.colorScheme
     val (label, color) = when {
-        state.udfOnly -> S(R.string.data_disc_status_udf) to colors.tertiary
-        state.hfsOnly -> S(R.string.data_disc_status_hfs) to colors.tertiary
         !state.supported -> S(R.string.data_disc_status_unsupported) to colors.error
         state.status == 0 -> S(R.string.data_disc_status_blank) to colors.primary
         state.overwrite -> S(R.string.data_disc_status_appendable) to colors.secondary
@@ -1154,7 +1129,6 @@ private fun BottomDock(
     verify: Boolean,
     finalize: Boolean,
     testWrite: Boolean,
-    filesystem: DataFilesystem,
     onOptions: () -> Unit,
     onWrite: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1163,18 +1137,15 @@ private fun BottomDock(
     val overwrite = state?.overwrite == true && state.status != 0
     val append = state?.appendable == true
     val label = when {
-        state?.udfOnly == true -> S(R.string.data_disc_status_udf)
-        state?.hfsOnly == true -> S(R.string.data_disc_status_hfs)
         testWrite -> S(R.string.data_disc_test_write_short)
         append -> S(R.string.data_disc_write_append)
         else -> S(R.string.data_disc_write)
     }
     val onOff = { b: Boolean -> if (b) S(R.string.data_disc_on) else S(R.string.data_disc_off) }
-    val formatText = formatLabel(filesystem)
     val options = if (overwrite) {
-        formatText + " · " + S(R.string.data_disc_verify) + " " + onOff(verify) + " · " + S(R.string.data_disc_grow_short)
+        S(R.string.data_disc_verify) + " " + onOff(verify) + " · " + S(R.string.data_disc_grow_short)
     } else {
-        formatText + " · " + S(R.string.data_disc_verify) + " " + onOff(verify) + " · " +
+        S(R.string.data_disc_verify) + " " + onOff(verify) + " · " +
             S(R.string.data_disc_finalize) + " " + onOff(finalize) +
             if (testWrite) " · " + S(R.string.data_disc_test_write_short) else ""
     }
@@ -1509,12 +1480,8 @@ private fun WriteOptionsDialog(
     verify: Boolean,
     finalize: Boolean,
     testWrite: Boolean,
-    filesystem: DataFilesystem,
-    overwrite: Boolean,
     grow: Boolean,
-    appendable: Boolean,
     onVerify: (Boolean) -> Unit,
-    onFilesystem: (DataFilesystem) -> Unit,
     onFinalize: (Boolean) -> Unit,
     onTest: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -1525,36 +1492,6 @@ private fun WriteOptionsDialog(
         subtitle = if (grow) S(R.string.data_disc_grow_note) else S(R.string.data_disc_append_note),
         onDismiss = onDismiss,
     ) {
-        Text(
-            S(R.string.data_disc_format),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        val formats = listOf(
-            DataFilesystem.ISO9660,
-            DataFilesystem.UDF_BRIDGE,
-            DataFilesystem.UDF_1_02,
-            DataFilesystem.UDF_2_01,
-            DataFilesystem.UDF_2_50,
-            DataFilesystem.UDF_2_60,
-            DataFilesystem.UDF_VAT,
-        )
-        formats.chunked(3).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                row.forEach { fs ->
-                    FilterChip(
-                        selected = filesystem == fs,
-                        onClick = { onFilesystem(fs) },
-                        enabled = if (fs == DataFilesystem.ISO9660) !overwrite else !overwrite && !appendable,
-                        label = { Text(formatLabel(fs), style = MaterialTheme.typography.labelSmall) },
-                    )
-                }
-            }
-        }
         Surface(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -1579,17 +1516,6 @@ private fun WriteOptionsDialog(
             Text(S(R.string.data_disc_result_done), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
     }
-}
-
-@Composable
-private fun formatLabel(fs: DataFilesystem): String = when (fs) {
-    DataFilesystem.ISO9660 -> S(R.string.data_disc_format_iso)
-    DataFilesystem.UDF_BRIDGE -> S(R.string.data_disc_format_udfbridge)
-    DataFilesystem.UDF_1_02 -> S(R.string.data_disc_format_udf102)
-    DataFilesystem.UDF_2_01 -> S(R.string.data_disc_format_udf201)
-    DataFilesystem.UDF_2_50 -> S(R.string.data_disc_format_udf250)
-    DataFilesystem.UDF_2_60 -> S(R.string.data_disc_format_udf260)
-    DataFilesystem.UDF_VAT -> S(R.string.data_disc_format_udfvat)
 }
 
 @Composable

@@ -7,7 +7,7 @@
     <string name="data_disc_append_note">"追加时会保留盘上原有文件；同名文件会被替换。"</string>
     <string name="data_disc_audio_cd">"这是音乐 CD，数据光盘 App 无法读取。"</string>
     <string name="data_disc_busy">"另一个操作正在进行。"</string>
-    <string name="data_disc_udf_test_write_not_supported">"UDF 试写入不受支持"</string>
+    <string name="data_disc_udf_test_write_not_supported">"此内容不支持测试写入。"</string>
     <string name="data_disc_cancel">"取消"</string>
     <string name="data_disc_connect">"连接光驱并插入 CD-R 或 DVD-R"</string>
     <string name="data_disc_connect_failed">"无法连接光驱：%1$s"</string>
@@ -46,14 +46,6 @@
     <string name="data_disc_off">"关"</string>
     <string name="data_disc_on">"开"</string>
     <string name="data_disc_options">"写入选项"</string>
-    <string name="data_disc_format_udfbridge">"ISO+UDF 桥接"</string>
-    <string name="data_disc_format">"文件系统"</string>
-    <string name="data_disc_format_iso">"ISO9660"</string>
-    <string name="data_disc_format_udf102">"UDF 1.02"</string>
-    <string name="data_disc_format_udf201">"UDF 2.01"</string>
-    <string name="data_disc_format_udf250">"UDF 2.50"</string>
-    <string name="data_disc_format_udf260">"UDF 2.60"</string>
-    <string name="data_disc_format_udfvat">"UDF VAT"</string>
     <string name="data_disc_file_too_large">"有文件超过所选格式的单文件上限，请选择 UDF 2.01/2.50/2.60。"</string>
     <string name="data_disc_pick_desc">"文件会按所选顺序写入；文件夹会保留原有结构。"</string>
     <string name="data_disc_pick_files">"选择文件"</string>
@@ -96,9 +88,7 @@
     <string name="data_disc_status_appendable">"可追加"</string>
     <string name="data_disc_status_blank">"空白盘"</string>
     <string name="data_disc_status_closed">"已关闭"</string>
-    <string name="data_disc_status_hfs">"HFS/HFS+ · 只读"</string>
     <string name="data_disc_status_incomplete">"上次写入未完成"</string>
-    <string name="data_disc_status_udf">"UDF · 只读"</string>
     <string name="data_disc_status_unsupported">"不支持写入"</string>
     <string name="data_disc_stop">"停止"</string>
     <string name="data_disc_stop_confirm">"停止写入？光盘可能保持未完成状态。"</string>

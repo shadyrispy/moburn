@@ -11,7 +11,7 @@
     <string name="data_disc_append_note">"When appending, files already on the disc are kept; files with the same name are replaced. Only new files are written."</string>
     <string name="data_disc_audio_cd">"This is an audio CD. The data disc app cannot read it."</string>
     <string name="data_disc_busy">"另一个操作正在进行。"</string>
-    <string name="data_disc_udf_test_write_not_supported">"UDF test write is not supported"</string>
+    <string name="data_disc_udf_test_write_not_supported">"Test write is not available for this content."</string>
     <string name="data_disc_cancel">"Cancel"</string>
     <string name="data_disc_connect">"Connect the drive and insert a CD-R or DVD-R"</string>
     <string name="data_disc_connect_failed">"Could not connect to the drive: %1$s"</string>
@@ -50,14 +50,6 @@
     <string name="data_disc_off">"Off"</string>
     <string name="data_disc_on">"On"</string>
     <string name="data_disc_options">"Write options"</string>
-    <string name="data_disc_format_udfbridge">"ISO+UDF bridge"</string>
-    <string name="data_disc_format">"File system"</string>
-    <string name="data_disc_format_iso">"ISO9660"</string>
-    <string name="data_disc_format_udf102">"UDF 1.02"</string>
-    <string name="data_disc_format_udf201">"UDF 2.01"</string>
-    <string name="data_disc_format_udf250">"UDF 2.50"</string>
-    <string name="data_disc_format_udf260">"UDF 2.60"</string>
-    <string name="data_disc_format_udfvat">"UDF VAT"</string>
     <string name="data_disc_file_too_large">"A file is too large for the selected format. Choose UDF 2.01, 2.50 or 2.60."</string>
     <string name="data_disc_pick_desc">"Files are written in the order selected. Folders keep their structure."</string>
     <string name="data_disc_pick_files">"Choose files"</string>
@@ -100,9 +92,7 @@
     <string name="data_disc_status_appendable">"Appendable"</string>
     <string name="data_disc_status_blank">"Blank"</string>
     <string name="data_disc_status_closed">"Closed"</string>
-    <string name="data_disc_status_hfs">"HFS/HFS+ · read-only"</string>
     <string name="data_disc_status_incomplete">"Previous write is incomplete"</string>
-    <string name="data_disc_status_udf">"UDF · read-only"</string>
     <string name="data_disc_status_unsupported">"Cannot write"</string>
     <string name="data_disc_stop">"Stop"</string>
     <string name="data_disc_stop_confirm">"Stop writing? The disc may be left open or incomplete."</string>
