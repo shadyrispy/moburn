@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 固定竖屏使用，避免旋转按钮和横屏重排
 - 移除写入格式选择与格式摘要；普通内容自动使用 ISO9660+Joliet+Rock Ridge，超过 4 GB 自动使用 UDF 1.02
 - 修复 ISO+UDF bridge 大目录中跨扇区 FID 的 tag location
 - 统一 UDF Logical Volume Integrity Descriptor 布局，修正快速/完整擦除和 CD 的 READ DISC INFORMATION
