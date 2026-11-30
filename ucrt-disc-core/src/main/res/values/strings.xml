@@ -50,7 +50,7 @@
     <string name="data_disc_off">"Off"</string>
     <string name="data_disc_on">"On"</string>
     <string name="data_disc_options">"Write options"</string>
-    <string name="data_disc_file_too_large">"A file is too large for the selected format. Choose UDF 2.01, 2.50 or 2.60."</string>
+    <string name="data_disc_file_too_large">"A file is too large to append to this disc."</string>
     <string name="data_disc_pick_desc">"Files are written in the order selected. Folders keep their structure."</string>
     <string name="data_disc_pick_files">"Choose files"</string>
     <string name="data_disc_pick_files_desc">"Documents, photos, videos, archives"</string>

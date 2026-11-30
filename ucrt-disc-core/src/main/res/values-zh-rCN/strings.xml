@@ -46,7 +46,7 @@
     <string name="data_disc_off">"关"</string>
     <string name="data_disc_on">"开"</string>
     <string name="data_disc_options">"写入选项"</string>
-    <string name="data_disc_file_too_large">"有文件超过所选格式的单文件上限，请选择 UDF 2.01/2.50/2.60。"</string>
+    <string name="data_disc_file_too_large">"有文件过大，无法追加到当前光盘。"</string>
     <string name="data_disc_pick_desc">"文件会按所选顺序写入；文件夹会保留原有结构。"</string>
     <string name="data_disc_pick_files">"选择文件"</string>
     <string name="data_disc_pick_files_desc">"文档、照片、视频、压缩包等"</string>
