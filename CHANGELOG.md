@@ -3,6 +3,7 @@
 ## 未发布
 
 - 修复擦除后的 DVD-RW 因仍报告非空状态而误读 ISO PVD、导致无法写入的问题
+- 修复擦除后 DVD-RW 从 LBA 0 写入时误触发已有会话追加起始位置校验的问题
 - 固定竖屏使用，避免旋转按钮和横屏重排
 - 移除写入格式选择与格式摘要；普通内容自动使用 ISO9660+Joliet+Rock Ridge，超过 4 GB 自动使用 UDF 1.02
 - 修复 ISO+UDF bridge 大目录中跨扇区 FID 的 tag location

@@ -706,7 +706,9 @@ class DataBurner(
                 }
             }
             if (sessionStart < 0) sessionStart = 0
-            if (state.appendable && sessionStart <= state.oldSessionStart) {
+            // 空白可覆写盘（擦除后仍可能报告非空）从 LBA 0 开始，
+            // 不属于“已有会话追加”，不能套用 oldSessionStart 检查。
+            if (!state.overwrite && state.appendable && sessionStart <= state.oldSessionStart) {
                 throw IOException(
                     "invalid append start: next=$sessionStart old=${state.oldSessionStart}",
                 )
