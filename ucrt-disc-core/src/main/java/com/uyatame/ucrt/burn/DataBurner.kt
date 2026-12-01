@@ -66,6 +66,10 @@ class DataDiscState(
     val resumable: Boolean = false,
 ) {
     val blank: Boolean get() = status == 0
+
+    /** 盘上是否存在可读取的 ISO9660 卷。擦除后的 DVD-RW 可能仍报告非空状态。 */
+    val hasIso: Boolean get() = filesystem.startsWith("ISO9660")
+
     val appendable: Boolean get() = when {
         overwrite -> status in 1..2 && readable
         udfOnly || hfsOnly -> false
@@ -552,7 +556,10 @@ class DataBurner(
         // 读取既有会话（第一个会话也可能从 LBA 0 开始）
         // 可覆写的盘是单会话，因此始终从 LBA 0 读取。
         val existing = when {
-            state.overwrite && state.status != 0 -> IsoReader.read(device, 0)
+            // 擦除后的可覆写盘可能仍有非空 status，但没有 ISO 卷；
+            // 此时按空白盘从 LBA 0 开始写，不能去读 PVD。
+            state.overwrite && state.status != 0 && state.hasIso -> IsoReader.read(device, 0)
+            state.overwrite -> null
             state.appendable -> IsoReader.read(device, state.oldSessionStart)
             else -> null
         }
@@ -605,7 +612,7 @@ class DataBurner(
             if (state.overwrite) {
                 // DVD-RW RO / DVD+RW: 不使用预约轨道，直接写在 ISO 之后。
                 // 为能以 32 KiB 单位写入，对齐数据包边界。
-                if (state.status != 0 && sessionStart <= 0) {
+                if (state.hasIso && sessionStart <= 0) {
                     throw IOException("cannot determine append position (failed to read ISO volume size)")
                 }
                 if (sessionStart % 16L != 0L) {

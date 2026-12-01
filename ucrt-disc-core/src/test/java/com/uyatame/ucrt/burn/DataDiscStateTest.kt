@@ -111,4 +111,33 @@ class DataDiscStateTest {
         assertTrue(state(DataBurner.BD_R, 0, overwrite = false).writable)
         assertTrue(state(DataBurner.DVD_PLUS_R_DL, 0, overwrite = false).writable)
     }
+
+    @Test
+    fun erasedMediaWithoutIsoIsNotTreatedAsExistingVolume() {
+        val blank = DataDiscState(
+            driveName = "test",
+            profile = DataBurner.DVD_RW_RESTRICTED,
+            profileName = "DVD-RW",
+            status = 2,
+            lastSessionState = 3,
+            erasable = true,
+            isDvd = true,
+            capacitySectors = 2_298_496,
+            oldSessionStart = 0,
+            lastLeadOut = 2_298_496,
+            nextSessionStart = 0,
+            nwa = -1,
+            lastTrack = 1,
+            sessions = 1,
+            lastSessionFirstTrack = 1,
+            freeBlocks = -1,
+            supported = true,
+            readable = true,
+            usedSectors = 0,
+            overwrite = true,
+            canErase = true,
+            filesystem = "",
+        )
+        assertFalse(blank.hasIso)
+    }
 }
