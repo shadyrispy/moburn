@@ -169,8 +169,7 @@ fun DataScreen(vm: DataViewModel) {
 
     val state = vm.dataDiscState
     val canWrite = vm.dataBurnHasItems && vm.dataBurnCount > 0 &&
-        state != null && state.supported && state.writable &&
-        (state.status == 0 || state.appendable)
+        state?.canBurnIso == true
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(

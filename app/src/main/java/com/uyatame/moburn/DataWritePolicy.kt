@@ -13,7 +13,8 @@ internal object DataWritePolicy {
     const val ISO_FILE_LIMIT: Long = 0xFFFF_FFFFL
 
     fun choose(state: DataDiscState?, maxFileSize: Long): DataFilesystem =
-        if (state != null && state.status != 0) {
+        if (state != null && state.hasIso) {
+            // 已有 ISO 盘只走 ISO 追加/覆写，不能用 UDF raw 镜像覆盖它。
             DataFilesystem.ISO9660
         } else if (maxFileSize > ISO_FILE_LIMIT) {
             DataFilesystem.UDF_1_02

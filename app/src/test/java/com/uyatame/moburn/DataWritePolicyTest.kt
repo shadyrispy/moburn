@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DataWritePolicyTest {
-    private fun state(status: Int) = DataDiscState(
+    private fun state(status: Int, hasIso: Boolean = false, overwrite: Boolean = false) = DataDiscState(
         driveName = "test",
         profile = DataBurner.DVD_R,
         profileName = "DVD-R",
@@ -27,8 +27,9 @@ class DataWritePolicyTest {
         supported = true,
         readable = status in 1..2,
         usedSectors = 0,
-        overwrite = false,
+        overwrite = overwrite,
         canErase = false,
+        filesystem = if (hasIso) "ISO9660" else "",
     )
 
     @Test
@@ -43,6 +44,22 @@ class DataWritePolicyTest {
             DataFilesystem.UDF_1_02,
             DataWritePolicy.choose(state(0), DataWritePolicy.ISO_FILE_LIMIT + 1),
         )
+    }
+
+    @Test
+    fun erasedOverwriteDiscCanStillUseUdfForLargeFiles() {
+        val erased = state(2, overwrite = true)
+        assertEquals(DataFilesystem.ISO9660, DataWritePolicy.choose(erased, 1_000))
+        assertEquals(
+            DataFilesystem.UDF_1_02,
+            DataWritePolicy.choose(erased, DataWritePolicy.ISO_FILE_LIMIT + 1),
+        )
+    }
+
+    @Test
+    fun existingIsoNeverSwitchesToUdf() {
+        val existing = state(2, hasIso = true)
+        assertEquals(DataFilesystem.ISO9660, DataWritePolicy.choose(existing, DataWritePolicy.ISO_FILE_LIMIT + 1))
     }
 
     @Test

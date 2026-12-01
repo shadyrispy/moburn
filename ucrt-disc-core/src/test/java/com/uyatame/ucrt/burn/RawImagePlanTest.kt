@@ -68,6 +68,16 @@ class RawImagePlanTest {
     }
 
     @Test
+    fun erasedOverwriteMediaWithNoIsoIsWritable() {
+        val plan = RawImagePlanner.plan(
+            image,
+            state(DataBurner.DVD_RW_RESTRICTED, status = 2, overwrite = true),
+        )
+        assertEquals(544, plan.paddedSectors)
+        assertEquals(16, plan.packetSectors)
+    }
+
+    @Test
     fun dvdRUses32KiBPacketInIncrementalMode() {
         val plan = RawImagePlanner.plan(image, state(DataBurner.DVD_R))
         assertEquals(544, plan.paddedSectors)

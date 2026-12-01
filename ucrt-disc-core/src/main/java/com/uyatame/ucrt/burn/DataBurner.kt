@@ -76,6 +76,15 @@ class DataDiscState(
         else -> status == 1
     }
     val closed: Boolean get() = status == 2
+
+    /** 当前状态能否使用 ISO9660 写入器。 */
+    val canBurnIso: Boolean get() = supported && writable && !udfOnly && !hfsOnly &&
+        (hasIso || status == 0 || (overwrite && !hasIso))
+
+    /** 当前状态能否把预生成镜像写到 LBA 0（空白/擦除后的可覆写盘）。 */
+    val canWriteRawImage: Boolean get() = supported && writable && !udfOnly && !hfsOnly &&
+        (status == 0 || (overwrite && !hasIso))
+
     val writable: Boolean get() = when {
         overwrite -> status in 0..2
         udfOnly || hfsOnly -> false
@@ -514,6 +523,9 @@ class DataBurner(
         if (!state.writable) {
             throw IOException("cannot write to this disc (status=${state.status}). Erase it first")
         }
+        if (!DataBurnRules.canBurnIso(state)) {
+            throw IOException("disc has no writable ISO volume in the current state")
+        }
         if (state.overwrite && opt.testWrite) {
             throw IOException("test writing is not available on this RW disc")
         }
@@ -556,11 +568,9 @@ class DataBurner(
         // 读取既有会话（第一个会话也可能从 LBA 0 开始）
         // 可覆写的盘是单会话，因此始终从 LBA 0 读取。
         val existing = when {
-            // 擦除后的可覆写盘可能仍有非空 status，但没有 ISO 卷；
-            // 此时按空白盘从 LBA 0 开始写，不能去读 PVD。
-            state.overwrite && state.status != 0 && state.hasIso -> IsoReader.read(device, 0)
-            state.overwrite -> null
-            state.appendable -> IsoReader.read(device, state.oldSessionStart)
+            // 只有真正存在 ISO 卷时才读取旧树；擦除后的可覆写盘按空白处理。
+            DataBurnRules.canOverwriteIso(state) -> IsoReader.read(device, 0)
+            DataBurnRules.canAppendIso(state) -> IsoReader.read(device, state.oldSessionStart)
             else -> null
         }
         val merged = SessionMerger.merge(existing, added)
@@ -608,13 +618,16 @@ class DataBurner(
             }
 
             // 4. 新会话的起始位置
-            sessionStart = if (opt.sessionStartOverride >= 0) opt.sessionStartOverride else state.nextSessionStart
+            sessionStart = when {
+                opt.sessionStartOverride >= 0 -> opt.sessionStartOverride
+                // 空白盘必须从 LBA 0 开始；某些驱动器会残留旧的 NWA/轨道信息。
+                state.status == 0 -> 0L
+                else -> state.nextSessionStart
+            }
             if (state.overwrite) {
                 // DVD-RW RO / DVD+RW: 不使用预约轨道，直接写在 ISO 之后。
                 // 为能以 32 KiB 单位写入，对齐数据包边界。
-                if (state.hasIso && sessionStart <= 0) {
-                    throw IOException("cannot determine append position (failed to read ISO volume size)")
-                }
+                // 由 DataBurnRules.checkAppendStart 统一处理。
                 if (sessionStart % 16L != 0L) {
                     throw IOException("session start is not on a 16-sector boundary: $sessionStart")
                 }
@@ -627,6 +640,8 @@ class DataBurner(
                 )
                 val provisional = when {
                     opt.sessionStartOverride >= 0 -> opt.sessionStartOverride
+                    // 空白盘即使残留旧的轨道/NWA，也必须从 LBA 0 开始。
+                    state.status == 0 -> 0L
                     state.nextSessionStart > state.oldSessionStart -> state.nextSessionStart
                     state.oldSessionStart > 0 ->
                         maxOf(state.oldSessionStart, state.lastRecorded) + leadOutMargin
@@ -696,6 +711,12 @@ class DataBurner(
                     sessionStart = ((sessionStart + 15) / 16) * 16
                 }
                 if (sessionStart < 0) sessionStart = 0
+                if (state.status == 0 && sessionStart != 0L) {
+                    throw IOException(
+                        "blank disc did not return start LBA 0 (actual start: $sessionStart); " +
+                            "refusing to write",
+                    )
+                }
                 if (sessionStart % 16L != 0L) {
                     throw IOException("DVD session start is not on a 16-sector boundary: $sessionStart")
                 }
@@ -706,13 +727,7 @@ class DataBurner(
                 }
             }
             if (sessionStart < 0) sessionStart = 0
-            // 空白可覆写盘（擦除后仍可能报告非空）从 LBA 0 开始，
-            // 不属于“已有会话追加”，不能套用 oldSessionStart 检查。
-            if (!state.overwrite && state.appendable && sessionStart <= state.oldSessionStart) {
-                throw IOException(
-                    "invalid append start: next=$sessionStart old=${state.oldSessionStart}",
-                )
-            }
+            DataBurnRules.checkAppendStart(state, sessionStart)?.let { throw IOException(it) }
 
             // 5. 最终布局与容量
             val planned = IsoWriter.plan(
@@ -894,10 +909,10 @@ class DataBurner(
                 dataTrack = maxOf(highest, 1)
                 // 该 UDF 镜像的 VRS/AVDP 以 LBA 0 为基准，写到会话起始
                 // 不为 0 的盘上会无法读取。写入前先拦截。
-                if (start != 0L) {
+                if (state.status == 0 && start != 0L) {
                     throw IOException(
-                        "UDF image must be written from LBA 0 (actual start: $start). " +
-                            "Use a new disc",
+                        "blank disc did not return start LBA 0 (actual start: $start); " +
+                            "refusing to write",
                     )
                 }
                 RawImagePlanner.requireSessionStartZero(start)

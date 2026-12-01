@@ -27,10 +27,9 @@ internal object RawImagePlanner {
         if (!state.supported) {
             throw IOException("writing to this media is not supported: ${state.profileName}")
         }
-        if (!state.writable || state.status != 0 || state.appendable) {
-            throw IOException("can only write to a blank disc just after erase (status=${state.status})")
+        if (!DataBurnRules.canWriteRawImage(state)) {
+            throw IOException("can only write raw image to a blank disc (status=${state.status})")
         }
-        if (state.udfOnly || state.hfsOnly) throw IOException("disc is read-only")
 
         // 包大小与 DataBurner.burn 的 ISO 路径保持一致：
         // BD 为 32 块（64 KiB），DVD±RW/+R 为 16 块（32 KiB）。
