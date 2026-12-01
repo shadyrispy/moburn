@@ -181,7 +181,7 @@ N-1        AVDP (reserve)
 - 写入:
   - CD-R/DVD-R: `RESERVE TRACK` → 对齐 packet 边界 WRITE → CLOSE SESSION。
   - DVD-RW sequential: 完全擦除 → RESERVE TRACK → WRITE → CLOSE SESSION。
-  - DVD-RW restricted overwrite / DVD+RW: format/擦除 → 从 LBA 0 开始 WRITE → sync。
+  - DVD-RW restricted overwrite / DVD+RW: format/擦除 → 从 LBA 0 开始 WRITE → CLOSE SESSION。
   - 写入后用 READ(10) 校验开头、结尾、任意块。
 - 失败时:
   - 数据未写到最后时不关闭 session。

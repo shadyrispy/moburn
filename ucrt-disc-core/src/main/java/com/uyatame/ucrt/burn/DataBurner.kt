@@ -778,6 +778,11 @@ class DataBurner(
                             throw IOException("cannot read back the written ISO from the beginning")
                         }
                     }
+                    // 可覆写盘也必须有已关闭的会话，桌面系统/内核才会识别
+                    // 这张盘的文件系统；只 sync 会留下未完成会话。
+                    dataTrack = state.lastTrack.coerceAtLeast(1)
+                    closeAttempted = true
+                    closeSessionWithWait(state.isDvd, check, track = dataTrack)
                     closed = true
                 } else if (!opt.testWrite) {
                     // 关闭会话。即使 finalize=false，也会写读出区并保持可追加写入的状态
@@ -938,10 +943,8 @@ class DataBurner(
             drive.synchronizeCache()
             log("raw image: data written")
 
-            if (!state.overwrite) {
-                closeSessionWithWait(state.isDvd, check, 5 * 60_000L, dataTrack)
-                log("raw image: session closed")
-            }
+            closeSessionWithWait(state.isDvd, check, 5 * 60_000L, dataTrack)
+            log("raw image: session closed")
 
             val after = probe()
             var version: String? = null
