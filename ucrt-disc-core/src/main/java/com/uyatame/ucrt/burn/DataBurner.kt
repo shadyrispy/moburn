@@ -183,6 +183,10 @@ class DataBurner(
          * 报告成 CD-ROM/DVD-ROM，因此盘未关闭时也放行。
          * 可覆写的 RW 盘即使处于关闭状态（status=2）也能在原地扩展。
          */
+        /** SCSI 的 no media / not ready 错误。 */
+        fun isNoMediaError(e: Throwable): Boolean =
+            e is ScsiException && e.senseKey == 2 && (e.asc == 0x3A || e.asc == 0x04)
+
         internal fun isSupportedProfile(p: Int, status: Int): Boolean = when (p) {
             CD_R, DVD_R, DVD_R_SEQ, DVD_RW_SEQ, DVD_RW_RESTRICTED, DVD_PLUS_RW,
             DVD_RAM, DVD_PLUS_R, DVD_PLUS_R_DL,
@@ -238,12 +242,48 @@ class DataBurner(
         }
     }
 
+    private fun noMediaState(): DataDiscState = DataDiscState(
+        driveName = drive.name,
+        profile = 0,
+        profileName = S(R.string.no_media),
+        status = 0,
+        lastSessionState = 0,
+        erasable = false,
+        isDvd = false,
+        capacitySectors = 0,
+        oldSessionStart = 0,
+        lastLeadOut = 0,
+        nextSessionStart = 0,
+        nwa = -1,
+        lastTrack = 0,
+        sessions = 0,
+        lastSessionFirstTrack = 0,
+        freeBlocks = -1,
+        supported = false,
+        readable = false,
+        usedSectors = 0,
+        overwrite = false,
+        canErase = false,
+        filesystem = "",
+    )
+
     fun probe(): DataDiscState {
-        val profile = drive.currentProfile()
+        val profile = try {
+            drive.currentProfile()
+        } catch (e: Throwable) {
+            if (isNoMediaError(e)) return noMediaState()
+            throw e
+        }
+        if (profile == 0) return noMediaState()
         val feature21 = runCatching { drive.hasFeature(0x21) }.getOrNull()
         if (feature21 != null) log("disc: feature 21h (incremental streaming)=$feature21")
         val isDvd = isDvdProfile(profile)
-        val info = drive.readDiscInfo(msf = !isDvd)
+        val info = try {
+            drive.readDiscInfo(msf = !isDvd)
+        } catch (e: Throwable) {
+            if (isNoMediaError(e)) return noMediaState()
+            throw e
+        }
         val readCap = runCatching {
             val (blocks, _) = drive.readCapacity()
             // READ CAPACITY 的块数就是扇区数。不因 2352/2048 的差异而虚增

@@ -57,7 +57,8 @@
     <string name="data_disc_progress_title">"正在写入数据光盘"</string>
     <string name="data_disc_queue">"刻录队列"</string>
     <string name="data_disc_read_failed">"无法读取所选文件：%1$s"</string>
-    <string name="data_disc_read_state_failed">"无法读取光盘状态：%1$s"</string>
+    <string name="data_disc_read_state_failed">"无法读取光盘状态"</string>
+    <string name="data_disc_insert_disc">"请放入光盘"</string>
     <string name="data_disc_refresh">"重新检测"</string>
     <string name="data_disc_remaining">"剩余 %1$s"</string>
     <string name="data_disc_remove">"移除"</string>

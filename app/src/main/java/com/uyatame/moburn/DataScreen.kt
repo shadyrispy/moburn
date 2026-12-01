@@ -153,6 +153,16 @@ fun DataScreen(vm: DataViewModel) {
 
     LaunchedEffect(Unit) { vm.refreshDataDiscState() }
     LaunchedEffect(vm.discEvent) { vm.refreshDataDiscState() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            if (!vm.dataBurnBusy && !vm.dataEraseBusy && !vm.dataRepairBusy &&
+                !vm.dataDiscProbing && !vm.discReadLoading && !vm.discCopyBusy
+            ) {
+                vm.refreshDataDiscState()
+            }
+        }
+    }
 
     if (vm.dataBurnBusy) {
         DataBurnProgress(vm)
@@ -625,6 +635,7 @@ private fun HeroAction(
 private fun StatusPill(state: DataDiscState) {
     val colors = MaterialTheme.colorScheme
     val (label, color) = when {
+        state.profile == 0 -> S(R.string.no_media) to colors.onSurfaceVariant
         !state.supported -> S(R.string.data_disc_status_unsupported) to colors.error
         state.status == 0 -> S(R.string.data_disc_status_blank) to colors.primary
         state.overwrite -> S(R.string.data_disc_status_appendable) to colors.secondary

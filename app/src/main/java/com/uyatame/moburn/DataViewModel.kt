@@ -298,8 +298,14 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 dataDiscError = ""
             } catch (e: Throwable) {
+                log("disc: probe failed: ${e.message}")
                 dataDiscState = null
-                dataDiscError = S(R.string.data_disc_read_state_failed, e.message ?: "")
+                if (DataBurner.isNoMediaError(e)) {
+                    dataDiscError = S(R.string.data_disc_insert_disc)
+                } else {
+                    // 技术细节只写日志，界面不显示 SCSI 错误码。
+                    dataDiscError = S(R.string.data_disc_read_state_failed)
+                }
             } finally {
                 dataDiscProbing = false
             }

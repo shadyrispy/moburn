@@ -61,7 +61,8 @@
     <string name="data_disc_progress_title">"Writing data disc"</string>
     <string name="data_disc_queue">"Burn queue"</string>
     <string name="data_disc_read_failed">"Could not read the selected files: %1$s"</string>
-    <string name="data_disc_read_state_failed">"Could not read the disc state: %1$s"</string>
+    <string name="data_disc_read_state_failed">"Could not read the disc state"</string>
+    <string name="data_disc_insert_disc">"Insert a disc"</string>
     <string name="data_disc_refresh">"Check again"</string>
     <string name="data_disc_remaining">"remaining %1$s"</string>
     <string name="data_disc_remove">"Remove"</string>

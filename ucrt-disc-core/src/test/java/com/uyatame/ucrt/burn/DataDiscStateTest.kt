@@ -113,6 +113,13 @@ class DataDiscStateTest {
     }
 
     @Test
+    fun noMediaScsiErrorsAreRecognized() {
+        assertTrue(DataBurner.isNoMediaError(com.uyatame.ucrt.usb.ScsiException(2, 0x3A, 0, "no media")))
+        assertTrue(DataBurner.isNoMediaError(com.uyatame.ucrt.usb.ScsiException(2, 0x04, 1, "not ready")))
+        assertFalse(DataBurner.isNoMediaError(com.uyatame.ucrt.usb.ScsiException(5, 0x64, 0, "illegal mode")))
+    }
+
+    @Test
     fun erasedMediaWithoutIsoIsNotTreatedAsExistingVolume() {
         val blank = DataDiscState(
             driveName = "test",
