@@ -14,11 +14,11 @@ internal object DataBurnRules {
 
     /** 可在既有 ISO 会话后追加（不增加会话的覆写盘使用 overwrite 路径）。 */
     fun canAppendIso(state: DataDiscState): Boolean =
-        !state.overwrite && state.appendable && state.hasIso
+        !state.overwrite && state.appendable && state.hasIso && !state.hasUdf
 
     /** 可覆写盘上已有 ISO，原地增长/重写。 */
     fun canOverwriteIso(state: DataDiscState): Boolean =
-        state.overwrite && state.hasIso
+        state.overwrite && state.hasIso && !state.hasUdf
 
     /** 可以使用 ISO9660 写入器。 */
     fun canBurnIso(state: DataDiscState): Boolean = state.canBurnIso

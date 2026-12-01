@@ -95,6 +95,23 @@ class IsoRoundTripTest {
     }
 
     @Test
+    fun longJolietNamesMatchGenisoimageLongLimit() {
+        val file = tmp.newFile("joliet-long.iso")
+        SparseDiscDevice(file, capacitySectors = 100_000).use { dev ->
+            val name = "a".repeat(95) + ".txt"
+            val root = IsoDir("").add(IsoFile(name, 1_700_000_000, 1, BytesIsoSource(bytes("x"))))
+            val layout = IsoWriter.plan(
+                root,
+                IsoWriteOptions(0, rockRidge = false, joliet = true),
+                dev.capacitySectors,
+            )
+            IsoWriter.write(layout, dev)
+            val got = IsoReader.read(dev, 0)
+            assertEquals(name, got.children.single().name)
+        }
+    }
+
+    @Test
     fun largeDirectoryPadsRecordsAtSectorBoundaries() {
         val file = File("build/tmp/iso-large-dir.iso")
         file.parentFile?.mkdirs()

@@ -102,6 +102,39 @@ class DataBurnRulesTest {
     }
 
     @Test
+    fun hybridUdfBridgeIsReadOnlyInIsoWriter() {
+        // Kylin burner 对 >2GB 文件生成 ISO+UDF bridge；ISO 侧会被
+        // -allow-limited-size 截断，不能只用 ISO 追加。
+        val hybrid = DataDiscState(
+            driveName = "test",
+            profile = DataBurner.DVD_R,
+            profileName = "DVD-R",
+            status = 1,
+            lastSessionState = 0,
+            erasable = false,
+            isDvd = true,
+            capacitySectors = 2_298_496,
+            oldSessionStart = 0,
+            lastLeadOut = 2_298_496,
+            nextSessionStart = 100,
+            nwa = -1,
+            lastTrack = 1,
+            sessions = 1,
+            lastSessionFirstTrack = 1,
+            freeBlocks = -1,
+            supported = true,
+            readable = true,
+            usedSectors = 100,
+            overwrite = false,
+            canErase = false,
+            filesystem = "ISO9660 + UDF 1.02",
+        )
+        assertFalse(DataBurnRules.canBurnIso(hybrid))
+        assertFalse(DataBurnRules.canAppendIso(hybrid))
+        assertFalse(DataBurnRules.canWriteRawImage(hybrid))
+    }
+
+    @Test
     fun readOnlyDiscsNeverPassRules() {
         for (s in listOf(
             state(DataBurner.DVD_R, 0, hasIso = false, overwrite = false, udfOnly = true),

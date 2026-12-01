@@ -7,6 +7,7 @@ Android 上用外接 USB 光驱刻录和读取数据光盘的应用。
 - 写入格式自动选择：普通内容使用 ISO9660 + Joliet + Rock Ridge；单文件超过 4 GB 时自动使用 UDF 1.02
 - 大文件：ISO9660 不合并超过 4 GB 的单文件；App 会自动改用 UDF 1.02，用户无需选择格式
 - 读取数据盘：ISO9660、UDF 1.02–2.60（含 Metadata 与 VAT）、HFS+/HFSX（extents overflow、symlink/hardlink、资源叉）和 HFS classic（APM/裸卷、extents overflow、资源叉 sidecar、完整 MacRoman）
+- 与银河麒麟刻录（kylin-burner）互通：普通盘使用 ISO9660 Level 3 + Joliet + Rock Ridge；kylin-burner 对超过 2GB 文件生成的 ISO+UDF bridge 可读取，但 bridge 盘暂不作为追加目标
 - 介质：CD-R / CD-RW / DVD-R / DVD-RW / DVD+R / DVD+RW / DVD+R DL / DVD-RAM / BD-R / BD-RE（BD/DVD-RAM/+DL 尚无实机验证）
 - 刻录队列、写入选项、进度和结果；选择文件/文件夹通过系统文件选择器
 - 深色界面、中文/英文

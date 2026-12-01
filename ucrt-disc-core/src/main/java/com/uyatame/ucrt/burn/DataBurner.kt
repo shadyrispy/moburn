@@ -70,6 +70,9 @@ class DataDiscState(
     /** 盘上是否存在可读取的 ISO9660 卷。擦除后的 DVD-RW 可能仍报告非空状态。 */
     val hasIso: Boolean get() = filesystem.startsWith("ISO9660")
 
+    /** 盘上是否存在 UDF 卷（包括 ISO+UDF bridge）。 */
+    val hasUdf: Boolean get() = filesystem.contains("UDF")
+
     val appendable: Boolean get() = when {
         overwrite -> status in 1..2 && readable
         udfOnly || hfsOnly -> false
@@ -79,6 +82,7 @@ class DataDiscState(
 
     /** 当前状态能否使用 ISO9660 写入器。 */
     val canBurnIso: Boolean get() = supported && writable && !udfOnly && !hfsOnly &&
+        !(hasIso && hasUdf) &&
         (hasIso || status == 0 || (overwrite && !hasIso))
 
     /** 当前状态能否把预生成镜像写到 LBA 0（空白/擦除后的可覆写盘）。 */

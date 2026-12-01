@@ -113,6 +113,36 @@ class DataDiscStateTest {
     }
 
     @Test
+    fun hybridUdfIsDetected() {
+        val hybrid = DataDiscState(
+            driveName = "test",
+            profile = DataBurner.DVD_R,
+            profileName = "DVD-R",
+            status = 1,
+            lastSessionState = 0,
+            erasable = false,
+            isDvd = true,
+            capacitySectors = 2_298_496,
+            oldSessionStart = 0,
+            lastLeadOut = 2_298_496,
+            nextSessionStart = 100,
+            nwa = -1,
+            lastTrack = 1,
+            sessions = 1,
+            lastSessionFirstTrack = 1,
+            freeBlocks = -1,
+            supported = true,
+            readable = true,
+            usedSectors = 100,
+            overwrite = false,
+            canErase = false,
+            filesystem = "ISO9660 + UDF 1.02",
+        )
+        assertTrue(hybrid.hasIso)
+        assertTrue(hybrid.hasUdf)
+    }
+
+    @Test
     fun noMediaScsiErrorsAreRecognized() {
         assertTrue(DataBurner.isNoMediaError(com.uyatame.ucrt.usb.ScsiException(2, 0x3A, 0, "no media")))
         assertTrue(DataBurner.isNoMediaError(com.uyatame.ucrt.usb.ScsiException(2, 0x04, 1, "not ready")))

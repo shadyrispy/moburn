@@ -56,6 +56,8 @@ class IsoLayout internal constructor(
 object IsoWriter {
     private const val SECTOR = 2048
     private const val SYSTEM_AREA = 16
+    /** genisoimage -joliet-long 的上限 */
+    private const val JOLIET_MAX_CHARS = 103
 
     fun plan(root: IsoDir, opt: IsoWriteOptions, capacitySectors: Long): IsoLayout {
         require(opt.sessionStart >= 0) { "sessionStart must be >= 0" }
@@ -101,7 +103,7 @@ object IsoWriter {
                         plan.subdirs.add(dp)
                         dirPlans.add(dp)
                         dirByNode[child] = dp
-                        if (child.name.length > 64) warnings.add("Joliet name truncated because it is too long: ${child.name}")
+                        if (child.name.length > JOLIET_MAX_CHARS) warnings.add("Joliet name truncated because it is too long: ${child.name}")
                     }
 
                     is IsoFile -> {
@@ -118,7 +120,7 @@ object IsoWriter {
                         plan.files.add(fp)
                         filePlans.add(fp)
                         fileByNode[child] = fp
-                        if (child.name.length > 64) warnings.add("Joliet name truncated because it is too long: ${child.name}")
+                        if (child.name.length > JOLIET_MAX_CHARS) warnings.add("Joliet name truncated because it is too long: ${child.name}")
                     }
 
                     else -> throw IOException("unknown ISO node")
@@ -901,10 +903,10 @@ object IsoWriter {
     }
 
     private fun uniqueJolietName(name: String, used: MutableSet<String>): ByteArray {
-        var base = cleanJoliet(name).take(64).ifEmpty { "X" }
+        var base = cleanJoliet(name).take(JOLIET_MAX_CHARS).ifEmpty { "X" }
         var n = 0
         while (true) {
-            val s = if (n == 0) base else (base.take(64 - 3 - n.toString().length) + "~$n")
+            val s = if (n == 0) base else (base.take(JOLIET_MAX_CHARS - 3 - n.toString().length) + "~$n")
             val bytes = ucs2Bytes(s)
             val key = s.lowercase(Locale.US)
             if (used.add(key)) return bytes

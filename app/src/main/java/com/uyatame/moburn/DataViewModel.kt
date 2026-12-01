@@ -881,15 +881,21 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                         st.udfOnly -> UdfReader.read(
                             device, st.lastRecorded, st.capacitySectors, { log(it) }, warnings,
                         )
-                        else -> try {
-                            IsoReader.read(device, st.oldSessionStart)
-                        } catch (e: Throwable) {
-                            if (UdfReader.isUdf(device)) {
-                                UdfReader.read(
-                                    device, st.lastRecorded, st.capacitySectors, { log(it) }, warnings,
-                                )
+                        else -> {
+                            // Kylin burner 在大于 2GB 时用 genisoimage -udf 生成
+                            // ISO+UDF bridge。优先读 UDF 视图，避免 ISO 侧被
+                            // -allow-limited-size 截断；失败再回退 ISO。
+                            if (st.hasUdf) {
+                                try {
+                                    UdfReader.read(
+                                        device, st.lastRecorded, st.capacitySectors, { log(it) }, warnings,
+                                    )
+                                } catch (e: Throwable) {
+                                    log("disc: UDF bridge read failed, fallback to ISO: ${e.message}")
+                                    IsoReader.read(device, st.oldSessionStart)
+                                }
                             } else {
-                                throw e
+                                IsoReader.read(device, st.oldSessionStart)
                             }
                         }
                     }
