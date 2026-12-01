@@ -68,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +86,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -162,6 +164,16 @@ fun DataScreen(vm: DataViewModel) {
                 vm.refreshDataDiscState()
             }
         }
+    }
+
+    // 刻录/擦除/修复/读盘/复制期间保持屏幕常亮，避免 Android 休眠导致
+    // USB 光驱供电或链路不稳定。结束后立即恢复系统的息屏策略。
+    val keepScreenOn = vm.dataBurnBusy || vm.dataEraseBusy || vm.dataRepairBusy ||
+        vm.discReadLoading || vm.discCopyBusy
+    val view = LocalView.current
+    DisposableEffect(keepScreenOn) {
+        view.keepScreenOn = keepScreenOn
+        onDispose { view.keepScreenOn = false }
     }
 
     if (vm.dataBurnBusy) {
