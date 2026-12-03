@@ -16,6 +16,9 @@ class ScsiException(val senseKey: Int, val asc: Int, val ascq: Int, message: Str
 
 data class TocTrack(val number: Int, val startLba: Int, val endLba: Int, val isAudio: Boolean)
 
+/** GESN 的 media 事件快照；eventCode 为 0 表示无变化。 */
+data class MediaEventState(val eventCode: Int, val present: Boolean, val doorOpen: Boolean)
+
 private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
 private fun be32(d: ByteArray, o: Int): Long =
@@ -34,6 +37,7 @@ class UsbScsiDrive private constructor(
 ) {
     private var tag = 0x100
     private var sectorType = 0x04
+    private var gesnSupported: Boolean? = null
     var logger: ((String) -> Unit)? = null
     @Volatile var verbose = false
 
@@ -541,6 +545,35 @@ class UsbScsiDrive private constructor(
         0x001C -> "reserved 0x001C"
         0x002B -> "DVD+R DL"
         else -> "profile 0x%04X".format(profile)
+    }
+
+    /**
+     * 轻量查询托盘/介质事件。轮询模式；不支持 GESN 的驱动只尝试一次，
+     * 之后返回 null，由调用方回退到手动刷新/操作前 probe。
+     */
+    fun pollMediaEvent(): MediaEventState? {
+        if (gesnSupported == false) return null
+        val d = try {
+            execute(ScsiCdb.getEventStatusNotification(8), 8)
+        } catch (e: ScsiException) {
+            if (e.senseKey == 5 && (e.asc == 0x20 || e.asc == 0x24)) {
+                gesnSupported = false
+                logger?.invoke("GESN is not supported by this drive")
+                return null
+            }
+            // 托盘打开/无盘时可能是 NOT READY；这本身也是状态变化。
+            if (e.senseKey == 2) {
+                return MediaEventState(0, present = false, doorOpen = true)
+            }
+            return null
+        }
+        gesnSupported = true
+        if (d.size < 8) return null
+        return MediaEventState(
+            eventCode = d[4].toInt() and 0x0F,
+            present = (d[5].toInt() and 0x02) != 0,
+            doorOpen = (d[5].toInt() and 0x01) != 0,
+        )
     }
 
     /** 设置写入条件（模式页 05h） */

@@ -22,6 +22,15 @@ object ScsiCdb {
         ((count shr 8) and 0xFF).toInt(), (count and 0xFF).toInt(), 0, 0,
     )
 
+    /**
+     * GET EVENT STATUS NOTIFICATION，polled 模式，请求 Media 事件。
+     * allocation 至少 8 字节；返回 Event Header + Media Event Descriptor。
+     */
+    fun getEventStatusNotification(allocation: Int = 8): ByteArray = cdb(
+        0x4A, 0x01, 0, 0, 0x10, 0, 0,
+        (allocation shr 8) and 0xFF, allocation and 0xFF, 0,
+    )
+
     /** READ DISC INFORMATION。msf=true 时 byte1 的 MSF 位有效（CD 用） */
     fun readDiscInfo(msf: Boolean): ByteArray = cdb(
         0x51, if (msf) 0x02 else 0x00, 0, 0, 0, 0, 0, 0, 34, 0,

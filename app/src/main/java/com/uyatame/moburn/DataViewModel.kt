@@ -115,6 +115,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var dataDiscProbing by mutableStateOf(false)
         private set
+    private var lastMediaEvent: com.uyatame.ucrt.usb.MediaEventState? = null
     var ripOverall by mutableFloatStateOf(0f)
         private set
 
@@ -309,6 +310,23 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 dataDiscProbing = false
             }
+        }
+    }
+
+    /** GESN 轻量检查；只有托盘/介质状态变化时才重新 probe。 */
+    fun pollDiscMediaChange() {
+        if (dataBurnBusy || dataEraseBusy || dataRepairBusy || dataDiscProbing ||
+            dataBurnScanning || discReadLoading || discCopyBusy
+        ) {
+            return
+        }
+        val d = drive ?: return
+        val event = runCatching { d.pollMediaEvent() }.getOrNull() ?: return
+        val previous = lastMediaEvent
+        lastMediaEvent = event
+        if (previous != null && previous != event) {
+            log("disc: media event changed: $previous -> $event")
+            refreshDataDiscState()
         }
     }
 

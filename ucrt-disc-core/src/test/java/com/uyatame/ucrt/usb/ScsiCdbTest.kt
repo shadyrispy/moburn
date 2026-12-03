@@ -29,6 +29,14 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun getEventStatusNotificationUsesPolledMediaClass() {
+        assertArrayEquals(
+            hex("4A 01 00 00 10 00 00 00 08 00"),
+            ScsiCdb.getEventStatusNotification(),
+        )
+    }
+
+    @Test
     fun readTrackInfo() {
         assertArrayEquals(hex("52 01 00 00 00 FF 00 00 24 00"), ScsiCdb.readTrackInfo(0xFF))
         assertArrayEquals(hex("52 01 00 00 00 02 00 00 24 00"), ScsiCdb.readTrackInfo(2))

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.DocumentsContract
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,6 +126,7 @@ fun DataScreen(vm: DataViewModel) {
     }
 
     val context = LocalContext.current
+    val hostActivity = context as? ComponentActivity
     var notificationPermissionAsked by remember { mutableStateOf(false) }
     val requestNotificationPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -159,6 +162,14 @@ fun DataScreen(vm: DataViewModel) {
 
     LaunchedEffect(Unit) { vm.refreshDataDiscState() }
     LaunchedEffect(vm.discEvent) { vm.refreshDataDiscState() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            if (hostActivity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
+                vm.pollDiscMediaChange()
+            }
+        }
+    }
 
     // 刻录/擦除/修复/读盘/复制期间保持屏幕常亮，避免 Android 休眠导致
     // USB 光驱供电或链路不稳定。结束后立即恢复系统的息屏策略。
@@ -1934,6 +1945,7 @@ private fun driveDisplayName(name: String): String {
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val hostActivity = context as? ComponentActivity
     val colors = MaterialTheme.colorScheme
     val third = remember {
         runCatching { context.assets.open("licenses/THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() } }
