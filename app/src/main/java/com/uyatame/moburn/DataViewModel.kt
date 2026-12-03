@@ -170,6 +170,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Strings.init(ctx)
+        AppLog.init(ctx)
         ContextCompat.registerReceiver(ctx, permReceiver, IntentFilter(permAction), ContextCompat.RECEIVER_NOT_EXPORTED)
         ContextCompat.registerReceiver(
             ctx, detachReceiver, IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED), ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -1141,7 +1142,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         return "$base ($n)$ext"
     }
 
-    private fun log(msg: String) { android.util.Log.d("MOBURN-DATA", msg) }
+    private fun log(msg: String) { AppLog.d(ctx, msg) }
 
     override fun onCleared() {
         job?.cancel()
