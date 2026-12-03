@@ -310,6 +310,9 @@ class UsbScsiDrive private constructor(
 
     fun testUnitReady() { execute(cdb(0, 0, 0, 0, 0, 0), 0) }
 
+    /** 让处于 stopped 状态的光驱启动；不支持时由调用方忽略。 */
+    fun startUnit() { execute(ScsiCdb.startUnit(), 0, timeout = 5000) }
+
     /** （总扇区数，块大小） */
     fun readCapacity(): Pair<Long, Int> {
         val d = execute(cdb(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0), 8)

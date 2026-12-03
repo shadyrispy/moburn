@@ -7,6 +7,9 @@ package com.uyatame.ucrt.usb
 object ScsiCdb {
     private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
+    /** START STOP UNIT：Start=1、LoEj=0，不弹出托盘。 */
+    fun startUnit(): ByteArray = cdb(0x1B, 0, 0, 0, 0x01, 0)
+
     fun write10(lba: Long, count: Int): ByteArray = cdb(
         0x2A, 0,
         ((lba shr 24) and 0xFF).toInt(), ((lba shr 16) and 0xFF).toInt(),

@@ -246,6 +246,28 @@ class DataBurner(
         }
     }
 
+    /**
+     * 有些光驱在 stopped/刚上电时会把「GET CONFIGURATION」直接报成无介质，
+     * 但盘其实在托盘里。先发一次 START UNIT，再重试几次；无效则按无盘处理。
+     */
+    private fun openProfile(): Int {
+        val first = try {
+            drive.currentProfile()
+        } catch (e: Throwable) {
+            if (!isNoMediaError(e)) throw e
+            0
+        }
+        if (first != 0) return first
+        repeat(3) {
+            runCatching { drive.startUnit() }
+            runCatching { drive.testUnitReady() }
+            Thread.sleep(400)
+            val p = runCatching { drive.currentProfile() }.getOrDefault(0)
+            if (p != 0) return p
+        }
+        return 0
+    }
+
     private fun noMediaState(): DataDiscState = DataDiscState(
         driveName = drive.name,
         profile = 0,
@@ -272,12 +294,7 @@ class DataBurner(
     )
 
     fun probe(): DataDiscState {
-        val profile = try {
-            drive.currentProfile()
-        } catch (e: Throwable) {
-            if (isNoMediaError(e)) return noMediaState()
-            throw e
-        }
+        val profile = openProfile()
         if (profile == 0) return noMediaState()
         val feature21 = runCatching { drive.hasFeature(0x21) }.getOrNull()
         if (feature21 != null) log("disc: feature 21h (incremental streaming)=$feature21")

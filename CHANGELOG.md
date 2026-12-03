@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 光驱探测前先发 START UNIT 并短重试，避免 stopped 的驱动器把有效盘误报为无介质
 - 点击写入前检查省电模式，提示 USB 供电不足风险
 - 光盘状态使用 GESN 5 秒轻量事件检查，并保留进入/恢复、USB 事件、手动刷新和操作结束刷新；不再做完整 probe 轮询
 - 对齐 kylin-burner：Joliet 名称上限提升到 103 字符，ISO+UDF bridge 优先按 UDF 读取

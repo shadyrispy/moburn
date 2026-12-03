@@ -68,6 +68,11 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun startUnitCommandStartsWithoutEjecting() {
+        assertArrayEquals(hex("1B 00 00 00 01 00"), ScsiCdb.startUnit())
+    }
+
+    @Test
     fun blankCommandSelectsMinimalOrFullErase() {
         assertArrayEquals(
             hex("A1 11 00 00 00 00 00 00 00 00 00 00"),
