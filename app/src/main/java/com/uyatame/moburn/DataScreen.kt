@@ -150,7 +150,7 @@ fun DataScreen(vm: DataViewModel) {
     var showOptions by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
-    var powerSaveMode by remember { mutableStateOf(powerManager.isPowerSaveMode) }
+    var showPowerSaveWarning by remember { mutableStateOf(false) }
     var verify by remember { mutableStateOf(true) }
     var finalize by remember { mutableStateOf(false) }
     var testWrite by remember { mutableStateOf(false) }
@@ -159,22 +159,6 @@ fun DataScreen(vm: DataViewModel) {
 
     LaunchedEffect(Unit) { vm.refreshDataDiscState() }
     LaunchedEffect(vm.discEvent) { vm.refreshDataDiscState() }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(5_000)
-            if (!vm.dataBurnBusy && !vm.dataEraseBusy && !vm.dataRepairBusy &&
-                !vm.dataDiscProbing && !vm.discReadLoading && !vm.discCopyBusy
-            ) {
-                vm.refreshDataDiscState()
-            }
-        }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            powerSaveMode = powerManager.isPowerSaveMode
-            kotlinx.coroutines.delay(2_000)
-        }
-    }
 
     // 刻录/擦除/修复/读盘/复制期间保持屏幕常亮，避免 Android 休眠导致
     // USB 光驱供电或链路不稳定。结束后立即恢复系统的息屏策略。
@@ -202,6 +186,14 @@ fun DataScreen(vm: DataViewModel) {
     val state = vm.dataDiscState
     val canWrite = vm.dataBurnHasItems && vm.dataBurnCount > 0 &&
         state?.canBurnIso == true
+    val startBurn = {
+        val ow = state?.overwrite == true
+        vm.startDataBurn(
+            finalize = if (ow) false else finalize,
+            testWrite = if (ow) false else testWrite,
+            verify = verify,
+        )
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -216,22 +208,6 @@ fun DataScreen(vm: DataViewModel) {
                 onAbout = { showAbout = true },
             )
             Spacer(Modifier.height(16.dp))
-            if (powerSaveMode) {
-                val warningColors = MaterialTheme.colorScheme
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = warningColors.errorContainer,
-                ) {
-                    Text(
-                        S(R.string.data_disc_power_save_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = warningColors.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-            }
 
             DiscHero(
                 state = state,
@@ -281,12 +257,11 @@ fun DataScreen(vm: DataViewModel) {
             testWrite = testWrite,
             onOptions = { showOptions = true },
             onWrite = {
-                val ow = state?.overwrite == true
-                vm.startDataBurn(
-                    finalize = if (ow) false else finalize,
-                    testWrite = if (ow) false else testWrite,
-                    verify = verify,
-                )
+                if (powerManager.isPowerSaveMode) {
+                    showPowerSaveWarning = true
+                } else {
+                    startBurn()
+                }
             },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomBarPx = it.height },
         )
@@ -328,6 +303,26 @@ fun DataScreen(vm: DataViewModel) {
     }
     if (showAbout) {
         AboutDialog(onDismiss = { showAbout = false })
+    }
+    if (showPowerSaveWarning) {
+        AlertDialog(
+            onDismissRequest = { showPowerSaveWarning = false },
+            title = { Text(S(R.string.data_disc_power_save_title)) },
+            text = { Text(S(R.string.data_disc_power_save_warning)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPowerSaveWarning = false
+                        startBurn()
+                    },
+                ) { Text(S(R.string.data_disc_power_save_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPowerSaveWarning = false }) {
+                    Text(S(R.string.data_disc_cancel))
+                }
+            },
+        )
     }
     if (showErase) {
         EraseDialog(

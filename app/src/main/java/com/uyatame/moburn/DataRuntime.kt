@@ -58,6 +58,12 @@ class DataMainActivity : ComponentActivity() {
         handleDebugIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 回到前台时刷新盘片状态；不做定时轮询。
+        vm.refreshDataDiscState()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

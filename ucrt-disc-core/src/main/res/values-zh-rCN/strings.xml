@@ -23,6 +23,8 @@
     <string name="data_disc_ejected">"光盘已弹出。放入光盘后请点刷新。"</string>
     <string name="data_disc_empty_body">"选择文档、照片、视频或整个文件夹。写入后可在 Windows、Linux 和银河麒麟上读取。"</string>
     <string name="data_disc_empty_title">"把文件刻录到光盘"</string>
+    <string name="data_disc_power_save_title">"省电模式已开启"</string>
+    <string name="data_disc_power_save_continue">"仍然刻录"</string>
     <string name="data_disc_power_save_warning">"已开启省电模式，USB 光驱可能供电不足，刻录或读取可能中断。"</string>
     <string name="data_disc_erase_failed">"擦除失败：%1$s"</string>
     <string name="data_disc_erase_full">"完全擦除（较慢）"</string>
