@@ -6,8 +6,10 @@ import com.uyatame.ucrt.S
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -147,6 +149,8 @@ fun DataScreen(vm: DataViewModel) {
     var showRepair by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    var powerSaveMode by remember { mutableStateOf(powerManager.isPowerSaveMode) }
     var verify by remember { mutableStateOf(true) }
     var finalize by remember { mutableStateOf(false) }
     var testWrite by remember { mutableStateOf(false) }
@@ -163,6 +167,12 @@ fun DataScreen(vm: DataViewModel) {
             ) {
                 vm.refreshDataDiscState()
             }
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            powerSaveMode = powerManager.isPowerSaveMode
+            kotlinx.coroutines.delay(2_000)
         }
     }
 
@@ -206,6 +216,22 @@ fun DataScreen(vm: DataViewModel) {
                 onAbout = { showAbout = true },
             )
             Spacer(Modifier.height(16.dp))
+            if (powerSaveMode) {
+                val warningColors = MaterialTheme.colorScheme
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = warningColors.errorContainer,
+                ) {
+                    Text(
+                        S(R.string.data_disc_power_save_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = warningColors.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
 
             DiscHero(
                 state = state,

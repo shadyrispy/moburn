@@ -27,6 +27,7 @@
     <string name="data_disc_ejected">"Disc ejected. Insert a disc and tap refresh."</string>
     <string name="data_disc_empty_body">"Choose documents, photos, videos or a whole folder. The disc can be read on Windows, Linux and Kylin."</string>
     <string name="data_disc_empty_title">"Burn files to a disc"</string>
+    <string name="data_disc_power_save_warning">"Battery saver is on. USB power may drop; burning or reading may be interrupted."</string>
     <string name="data_disc_erase_failed">"Could not erase: %1$s"</string>
     <string name="data_disc_erase_full">"Full erase (slow)"</string>
     <string name="data_disc_erase_full_action">"Full erase"</string>

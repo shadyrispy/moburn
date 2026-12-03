@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 开启省电模式时在主页提示 USB 供电不足风险
 - 对齐 kylin-burner：Joliet 名称上限提升到 103 字符，ISO+UDF bridge 优先按 UDF 读取
 - ISO+UDF bridge 标记为只读追加目标，避免只更新 ISO 侧导致 UDF 视图不同步
 - 刻录、擦除、修复、读盘和复制期间保持屏幕常亮，避免息屏导致 USB 光驱供电/链路不稳定
