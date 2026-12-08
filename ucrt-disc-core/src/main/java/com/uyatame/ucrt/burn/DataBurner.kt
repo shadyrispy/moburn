@@ -871,6 +871,10 @@ class DataBurner(
                 if (!opt.testWrite && !state.overwrite && !cancel && !closed) {
                     runCatching { drive.synchronizeCache() }
                         .onFailure { log("data disc: sync after failure failed: ${it.message}") }
+                    // 失败后缓冲仍在写盘；等 UA 结束再返回，避免下一次操作撞 04/08。
+                    if (!waitUnitAttention(check, maxSeconds = 120)) {
+                        log("data disc: post-failure ready wait timed out")
+                    }
                     if (dataWritten) {
                         // 若已写完全部数据，能关闭的话盘就可读
                         closeAttempted = true
@@ -1272,6 +1276,30 @@ class DataBurner(
             if (!ti.blank) best = maxOf(best, t)
         }
         return best
+    }
+
+    /**
+     * libburn 的 spc_wait_unit_attention：纯 TEST UNIT READY 轮询。
+     * 2/04（ becoming ready / long write）、6/28（介质可能变化）继续等；
+     * 2/3A（无介质）视为结束；6/29（复位）重试。返回是否就绪。
+     */
+    private fun waitUnitAttention(check: () -> Unit, maxSeconds: Int = 120): Boolean {
+        val deadline = System.currentTimeMillis() + maxSeconds * 1000L
+        while (System.currentTimeMillis() < deadline) {
+            check()
+            try {
+                drive.testUnitReady()
+                return true
+            } catch (e: ScsiException) {
+                if (e.senseKey == 2 && e.asc == 0x04) { Thread.sleep(500); continue }
+                if (e.senseKey == 6 && (e.asc == 0x28 || e.asc == 0x29)) { Thread.sleep(500); continue }
+                if (e.senseKey == 2 && e.asc == 0x3A) return true // 无介质：视为结束
+                return false
+            } catch (e: Throwable) {
+                Thread.sleep(500)
+            }
+        }
+        return false
     }
 
     /** 会话是否已关闭。lastSessionState 为 1（未完成）/2（预约/损伤）期间尚未关闭。 */

@@ -68,6 +68,23 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun setStreamingLayoutMatchesLibburn() {
+        val d = ScsiCdb.setStreaming(writeKbps = 4 * 1350, endLba = 2_294_920)
+        assertEquals(11 + 28, d.size)
+        assertEquals(0xB6, d[0].toInt() and 0xFF)
+        assertEquals(28, d[9].toInt() and 0xFF) // 12 字节 CDB：byte 9 是长度的低 8 位
+        val body = d.copyOfRange(11, d.size)
+        fun be32(o: Int) = ((body[o].toLong() and 0xFF) shl 24) or ((body[o + 1].toLong() and 0xFF) shl 16) or
+            ((body[o + 2].toLong() and 0xFF) shl 8) or (body[o + 3].toLong() and 0xFF)
+        assertEquals(2_294_920L, be32(8))
+        assertEquals(0x1000_0000L, be32(12)) // 读速率不限制
+        assertEquals(1000L, be32(16)) // 1 秒基准
+        assertEquals(5400L, be32(20)) // 4x DVD
+        assertEquals(1000L, be32(24))
+        assertEquals(0, body[0].toInt()) // WRC=0
+    }
+
+    @Test
     fun startUnitCommandStartsWithoutEjecting() {
         assertArrayEquals(hex("1B 00 00 00 01 00"), ScsiCdb.startUnit())
     }

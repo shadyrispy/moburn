@@ -638,8 +638,20 @@ class UsbScsiDrive private constructor(
         executeOut(cdb(0x55, 0x10, 0, 0, 0, 0, 0, (data.size shr 8) and 0xFF, data.size and 0xFF, 0), data)
     }
 
-    /** 写入速度（kB/s，0 表示最大）。读取速度保持最大 */
-    fun setWriteSpeed(writeKbps: Int) {
+    /**
+     * 写入速度（kB/s，0 表示最大）。DVD/BD 用 SET STREAMING（libburn 行为），
+     * 不支持时回退 SET CD SPEED；CD 直接用 SET CD SPEED。
+     */
+    fun setWriteSpeed(writeKbps: Int, endLba: Long = 2_294_920L) {
+        val profile = runCatching { currentProfile() }.getOrDefault(0)
+        val isDvdBd = profile in 0x10..0x2F || profile in 0x40..0x43
+        if (isDvdBd) {
+            val ok = runCatching {
+                executeOut(ScsiCdb.setStreaming(writeKbps, endLba), ByteArray(0))
+                true
+            }.getOrElse { false }
+            if (ok) return
+        }
         val w = if (writeKbps <= 0) 0xFFFF else writeKbps.coerceAtMost(0xFFFF)
         execute(cdb(0xBB, 0, 0xFF, 0xFF, (w shr 8) and 0xFF, w and 0xFF, 0, 0, 0, 0, 0, 0), 0)
     }

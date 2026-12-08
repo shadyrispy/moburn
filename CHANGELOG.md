@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 对齐 libburn：DVD/BD 限速改用 SET STREAMING（B6h）；关闭/失败后用 TEST UNIT READY 等待 UNIT ATTENTION 结束
 - 参照 libburn 为 WRITE 命令增加 sense 重试（NOT READY/04h08h long write、UNIT ATTENTION、通信类），等待逐步加长
 - 增加本地滚动日志 files/logs/moburn.log，方便无 adb 实时日志时排查历史问题
 - 光驱探测前先发 START UNIT 并短重试，避免 stopped 的驱动器把有效盘误报为无介质

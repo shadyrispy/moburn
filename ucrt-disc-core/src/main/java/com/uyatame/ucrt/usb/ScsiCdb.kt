@@ -82,6 +82,25 @@ object ScsiCdb {
         val s = if (speedKbps <= 0) 0xFFFF else speedKbps.coerceAtMost(0xFFFF)
         return cdb(0xBB, 0, (s shr 8) and 0xFF, s and 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0)
     }
+
+    /** SET STREAMING（B6h）：DVD/BD 的限速命令，28 字节性能描述符。 */
+    fun setStreaming(writeKbps: Int, endLba: Long): ByteArray {
+        val w = if (writeKbps <= 0) 0x1000_0000L else writeKbps.toLong()
+        val d = ByteArray(28)
+        putBe32(d, 8, endLba)
+        putBe32(d, 12, 0x1000_0000L) // 读速率不限制
+        putBe32(d, 16, 1000) // 1 秒基准
+        putBe32(d, 20, w)
+        putBe32(d, 24, 1000)
+        return cdb(0xB6, 0, 0, 0, 0, 0, 0, 0, 0, 28, 0) + d
+    }
+
+    private fun putBe32(d: ByteArray, off: Int, v: Long) {
+        d[off] = ((v shr 24) and 0xFF).toByte()
+        d[off + 1] = ((v shr 16) and 0xFF).toByte()
+        d[off + 2] = ((v shr 8) and 0xFF).toByte()
+        d[off + 3] = (v and 0xFF).toByte()
+    }
 }
 /** DVD+RW Basic Format（Format Type 26h）的 FORMAT UNIT 参数列表 */
 fun dvdPlusRwFormatList(quick: Boolean): ByteArray {
