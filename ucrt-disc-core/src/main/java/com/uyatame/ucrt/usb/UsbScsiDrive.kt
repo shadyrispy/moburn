@@ -37,6 +37,9 @@ class UsbScsiDrive private constructor(
 ) {
     private var tag = 0x100
     private var sectorType = 0x04
+
+    // libburn 的重试策略：NOT READY 类错误重试同一命令，等待逐步加长。
+    private var retryCount = 0
     private var gesnSupported: Boolean? = null
     var logger: ((String) -> Unit)? = null
     @Volatile var verbose = false
@@ -180,53 +183,61 @@ class UsbScsiDrive private constructor(
             resetRecovery()
             throw ScsiException(-1, 0, 0, S(R.string.usb_send_failed_2))
         }
-        var sent = 0
-        var dataFail = false
-        while (sent < len) {
-            val n = minOf(16384, len - sent)
-            val r = UsbCompat.bulk(connection, epOut, out, off + sent, n, timeout)
-            if (r <= 0) {
-                dataFail = true
-                runCatching { clearHalt(epOut) }
-                break
+        // libburn：WRITE 类命令在 NOT READY/ becoming ready 时重试同一条命令，
+        // 等待从 0 开始按 2ms 递增，封顶 25ms（spc.h Libburn_scsi_write_retry_*）。
+        val isWrite = cdb[0] == 0x2A.toByte() || cdb[0] == 0xAA.toByte()
+        var attempt = 0
+        while (true) {
+            var sent = 0
+            var dataFail = false
+            while (sent < len) {
+                val n = minOf(16384, len - sent)
+                val r = UsbCompat.bulk(connection, epOut, out, off + sent, n, timeout)
+                if (r <= 0) {
+                    dataFail = true
+                    runCatching { clearHalt(epOut) }
+                    break
+                }
+                sent += r
             }
-            sent += r
-        }
-        val csw = ByteArray(13)
-        var r = connection.bulkTransfer(epIn, csw, 13, timeout)
-        if (r != 13) {
-            runCatching { clearHalt(epIn) }
-            r = connection.bulkTransfer(epIn, csw, 13, timeout)
+            val csw = ByteArray(13)
+            var r = connection.bulkTransfer(epIn, csw, 13, timeout)
             if (r != 13) {
+                runCatching { clearHalt(epIn) }
+                r = connection.bulkTransfer(epIn, csw, 13, timeout)
+            }
+            val cswOk = r == 13 && ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).int == 0x53425355
+            val residue = if (cswOk) ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).getInt(8) else 0
+            val status = if (cswOk) csw[12].toInt() else -1
+            if (cswOk && status == 0 && !dataFail && residue == 0) return
+            if (cswOk && status == 2) {
                 resetRecovery()
-                logger?.invoke(S(R.string.csw_receive_failed, op))
-                throw ScsiException(-1, 0, 0, S(R.string.usb_receive_failed_drive_may))
+                throw ScsiException(-1, 0, 0, S(R.string.usb_phase_error))
             }
-        }
-        val bbCsw = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN)
-        if (bbCsw.int != 0x53425355 || bbCsw.getInt(4) != t) {
-            resetRecovery()
-            throw ScsiException(-1, 0, 0, S(R.string.invalid_usb_response))
-        }
-        val status = csw[12].toInt()
-        // 8～11：未能传输的字节数。写入时非 0 即为失败
-        val residue = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN).getInt(8)
-        if (status == 2) {
-            resetRecovery()
-            throw ScsiException(-1, 0, 0, S(R.string.usb_phase_error))
-        }
-        if (status != 0 || dataFail || residue != 0) {
-            val s = try {
+            val s = runCatching {
                 execute(cdb(0x03, 0, 0, 0, 18, 0), 18, withSense = false).copyOf(18)
-            } catch (e: Exception) {
-                throw ScsiException(-1, 0, 0, S(R.string.scsi_command_failed))
+            }.getOrNull()
+            val key = s?.get(2)?.toInt()?.and(0x0F) ?: -1
+            val asc = s?.get(12)?.toInt()?.and(0xFF) ?: 0
+            val ascq = s?.get(13)?.toInt()?.and(0xFF) ?: 0
+            // libburn 的 RETRY 规则：NOT READY（key=2，含 04/08 long write in
+            // progress）、UNIT ATTENTION（key=6）、ABORTED COMMAND（key=B）与
+            // 通信类（asc=08h）重试；介质/写入错误不重试。
+            val retryable = key == 2 || key == 6 || key == 0x0B || asc == 0x08
+            if (!retryable || attempt >= 40) {
+                if (!cswOk) {
+                    resetRecovery()
+                    logger?.invoke(S(R.string.csw_receive_failed, op))
+                    throw ScsiException(-1, 0, 0, S(R.string.usb_receive_failed_drive_may))
+                }
+                val msg = S(R.string.scsi_error_key_asc, key, asc, ascq) + " ($op)"
+                logger?.invoke(msg)
+                throw ScsiException(key, asc, ascq, msg)
             }
-            val key = s[2].toInt() and 0x0F
-            val asc = s[12].toInt() and 0xFF
-            val ascq = s[13].toInt() and 0xFF
-            val msg = S(R.string.scsi_error_key_asc, key, asc, ascq) + " ($op)"
-            logger?.invoke(msg)
-            throw ScsiException(key, asc, ascq, msg)
+            attempt++
+            retryCount++
+            logger?.invoke("retry #$attempt ($op) sense=$key/$asc/$ascq")
+            if (isWrite) Thread.sleep(minOf(25L, attempt * 2L)) else Thread.sleep(100L)
         }
     }
 
