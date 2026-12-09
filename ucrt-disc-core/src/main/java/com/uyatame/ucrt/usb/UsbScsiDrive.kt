@@ -12,7 +12,13 @@ import android.hardware.usb.UsbManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class ScsiException(val senseKey: Int, val asc: Int, val ascq: Int, message: String) : Exception(message)
+class ScsiException(val senseKey: Int, val asc: Int, val ascq: Int, message: String) : Exception(message) {
+    /** 统一错误码（如 SCSI-2-04-08）。 */
+    val code: String get() = ScsiErrorText.code(this)
+
+    /** 用户的可读描述。 */
+    val description: String get() = ScsiErrorText.describe(this)
+}
 
 data class TocTrack(val number: Int, val startLba: Int, val endLba: Int, val isAudio: Boolean)
 

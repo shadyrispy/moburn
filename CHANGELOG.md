@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 刻录/读取失败统一展示为「错误码 + 中文描述」（如 SCSI-2-04-08：光驱仍在写入，待重试），SCSI 技术细节只写日志
 - 用 READ FORMAT CAPACITIES 检查 DVD-RW 真实格式状态：快速擦除（未格式化）的盘在写入前明确提示需要完全擦除，而不是报 SCSI 5/64
 - 对齐 libburn：DVD/BD 限速改用 SET STREAMING（B6h）；关闭/失败后用 TEST UNIT READY 等待 UNIT ATTENTION 结束
 - 参照 libburn 为 WRITE 命令增加 sense 重试（NOT READY/04h08h long write、UNIT ATTENTION、通信类），等待逐步加长

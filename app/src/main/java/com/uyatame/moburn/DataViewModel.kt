@@ -237,7 +237,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Throwable) {
                 log("open: failed ${e.message}")
-                dataDiscError = S(R.string.data_disc_connect_failed, e.message ?: "")
+                dataDiscError = S(R.string.data_disc_connect_failed, describeError(e))
             } finally {
                 opening = false
                 val failed = opened
@@ -357,7 +357,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                     dataBurnMessage = S(R.string.data_disc_files_skipped, uris.size - merged.files)
                 }
             } catch (e: Throwable) {
-                val msg = S(R.string.data_disc_read_failed, e.message ?: "")
+                val msg = S(R.string.data_disc_read_failed, describeError(e))
                 dataBurnMessage = msg
             } finally {
                 dataBurnScanning = false
@@ -385,7 +385,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                     dataBurnMessage = S(R.string.data_disc_files_skipped, scanned - merged.files)
                 }
             } catch (e: Throwable) {
-                dataBurnMessage = S(R.string.data_disc_read_failed, e.message ?: "")
+                dataBurnMessage = S(R.string.data_disc_read_failed, describeError(e))
             } finally {
                 dataBurnScanning = false
             }
@@ -693,7 +693,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 val msg = if (e is ScsiException && e.senseKey == 5 && e.asc == 0x64) {
                     S(R.string.data_disc_need_full_erase)
                 } else {
-                    S(R.string.data_disc_failed, e.message ?: "")
+                    S(R.string.data_disc_failed, describeError(e))
                 }
                 dataBurnMessage = msg
                 dataBurnResult = DataBurnResultInfo(doneFiles, doneBytes, 0, false, msg)
@@ -784,7 +784,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Throwable) {
                 dataBurnMessage = if (driveLost) S(R.string.data_disc_drive_lost)
-                else S(R.string.data_disc_repair_failed, e.message ?: "")
+                else S(R.string.data_disc_repair_failed, describeError(e))
             } finally {
                 dataBurnWake?.release()
                 dataBurnWake = null
@@ -814,7 +814,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 dataDiscError = S(R.string.data_disc_ejected)
                 dataBurnMessage = S(R.string.data_disc_ejected)
             } catch (e: Throwable) {
-                dataBurnMessage = S(R.string.data_disc_eject_failed, e.message ?: "")
+                dataBurnMessage = S(R.string.data_disc_eject_failed, describeError(e))
             }
         }
     }
@@ -856,7 +856,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Throwable) {
                 dataBurnMessage = if (driveLost) S(R.string.data_disc_drive_lost)
-                else S(R.string.data_disc_erase_failed, e.message ?: "")
+                else S(R.string.data_disc_erase_failed, describeError(e))
             } finally {
                 dataBurnWake?.release()
                 dataBurnWake = null
@@ -932,7 +932,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 if (out.isEmpty()) discReadError = S(R.string.data_read_empty)
             } catch (e: Throwable) {
                 discReadError = if (driveLost) S(R.string.data_disc_drive_lost)
-                else S(R.string.data_read_failed, e.message ?: "")
+                else S(R.string.data_read_failed, describeError(e))
             } finally {
                 discReadLoading = false
                 readJob = null
@@ -1018,7 +1018,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Throwable) {
                 discCopyMessage = if (driveLost) S(R.string.data_disc_drive_lost)
-                else S(R.string.data_read_failed, e.message ?: "")
+                else S(R.string.data_read_failed, describeError(e))
             } finally {
                 discCopyBusy = false
             }
@@ -1140,6 +1140,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         var n = 2
         while (parent.findFile("$base ($n)$ext") != null) n++
         return "$base ($n)$ext"
+    }
+
+    /** 界面统一展示：SCSI 用「错误码 + 可读描述」，其他异常用自带消息。 */
+    private fun describeError(e: Throwable): String = when (e) {
+        is com.uyatame.ucrt.usb.ScsiException -> "${e.code}: ${e.description}"
+        else -> e.message ?: ""
     }
 
     private fun log(msg: String) { AppLog.d(ctx, msg) }
