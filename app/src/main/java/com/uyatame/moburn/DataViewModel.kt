@@ -78,7 +78,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         /** 连接后重试读取失败的次数 */
-        const val PROBE_RETRIES = 2
+        const val PROBE_RETRIES = 4
     }
 
     var discEvent by mutableIntStateOf(0)

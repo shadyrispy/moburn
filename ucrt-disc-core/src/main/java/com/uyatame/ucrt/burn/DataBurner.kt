@@ -258,12 +258,20 @@ class DataBurner(
             0
         }
         if (first != 0) return first
-        repeat(3) {
+        // 新 DVD-R 空盘的启动/识别可能明显慢于普通读取。growisofs 也会
+        // 在「无介质」时先 LOAD TRAY 再 wait_for_unit；这里给到 ~20 秒。
+        repeat(10) {
             runCatching { drive.startUnit() }
-            runCatching { drive.testUnitReady() }
-            Thread.sleep(400)
+            // TUR 的 NOT READY（2/04 becoming ready）也要等，不能只看 profile。
+            val ready = runCatching { drive.testUnitReady() }.isSuccess
             val p = runCatching { drive.currentProfile() }.getOrDefault(0)
-            if (p != 0) return p
+            if (p != 0 && ready) return p
+            if (p != 0) {
+                // profile 已有但未 ready：继续等 ready，避免读到一半放弃。
+                runCatching { waitReady(40) }
+                return p
+            }
+            Thread.sleep(1500)
         }
         return 0
     }
@@ -302,8 +310,17 @@ class DataBurner(
         val info = try {
             drive.readDiscInfo(msf = !isDvd)
         } catch (e: Throwable) {
-            if (isNoMediaError(e)) return noMediaState()
-            throw e
+            if (!isNoMediaError(e)) throw e
+            // 新盘偶发 2/3A 抖动：再等一轮再读；仍失败才按无介质处理。
+            runCatching { drive.startUnit() }
+            runCatching { waitReady(60) }
+            val retry = try {
+                drive.readDiscInfo(msf = !isDvd)
+            } catch (e2: Throwable) {
+                if (isNoMediaError(e2)) return noMediaState()
+                throw e2
+            }
+            retry
         }
         val readCap = runCatching {
             val (blocks, _) = drive.readCapacity()

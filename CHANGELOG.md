@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 新 DVD-R 空盘识别更耐心：START UNIT + TEST UNIT READY 重试约 20 秒，识别偶发 2/3A 抖动后再读一轮
 - 快速擦除后的 DVD-RW 支持直接刻录：写入前自动执行 Quick Grow Last Border（growisofs 同款），只有无该描述符时才要求完全擦除
 - 刻录/读取失败统一展示为「错误码 + 中文描述」（如 SCSI-2-04-08：光驱仍在写入，待重试），SCSI 技术细节只写日志
 - 用 READ FORMAT CAPACITIES 检查 DVD-RW 真实格式状态：快速擦除（未格式化）的盘在写入前明确提示需要完全擦除，而不是报 SCSI 5/64
