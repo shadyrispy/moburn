@@ -33,6 +33,8 @@ data class FormatCapacityState(
     val formattedState: Int,
     val currentBlocks: Long,
     val maxBlocks: Long,
+    /** Quick Grow 描述符（type 13h）给出的可扩展块数；无描述符为 -1。 */
+    val quickGrowBlocks: Long = -1,
 )
 
 private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
@@ -347,17 +349,26 @@ class UsbScsiDrive private constructor(
             ((d[10].toInt() and 0xFF) shl 8) or (d[11].toInt() and 0xFF)
         val state = (d[8].toInt() shr 6) and 0x03
         var max = 0L
+        var quickGrow = -1L
         var i = 16
         while (i + 8 <= 8 + listLen && i < d.size) {
             val type = (d[i + 4].toInt() shr 2) and 0x3F
-            if (type == 0x00 || type == 0x10 || type == 0x15) {
+            if (max == 0L && (type == 0x00 || type == 0x10 || type == 0x15)) {
                 max = ((d[i].toLong() and 0xFF) shl 24) or ((d[i + 1].toLong() and 0xFF) shl 16) or
                     ((d[i + 2].toLong() and 0xFF) shl 8) or (d[i + 3].toLong() and 0xFF)
-                break
+            }
+            if (type == 0x13) {
+                quickGrow = ((d[i].toLong() and 0xFF) shl 24) or ((d[i + 1].toLong() and 0xFF) shl 16) or
+                    ((d[i + 2].toLong() and 0xFF) shl 8) or (d[i + 3].toLong() and 0xFF)
             }
             i += 8
         }
-        return FormatCapacityState(state, current.toLong() and 0x03FF_FFFF, max)
+        return FormatCapacityState(state, current.toLong() and 0x03FF_FFFF, max, quickGrow)
+    }
+
+    /** 执行 Quick Grow（IMMED），随后由调用方用 TUR 等待完成。 */
+    fun formatQuickGrow() {
+        executeOut(ScsiCdb.formatUnitQuickGrow(), ByteArray(0))
     }
 
     /** 让处于 stopped 状态的光驱启动；不支持时由调用方忽略。 */

@@ -599,15 +599,27 @@ class DataBurner(
         if (!DataBurnRules.canBurnIso(state)) {
             throw IOException("disc has no writable ISO volume in the current state")
         }
-        // 快速擦除（仅重写 lead-in）后的 DVD-RW：描述符状态不是「已格式化」，
-        // 直接写会遇到 5/64 或 3/30。提示先完全擦除/格式化。
-        if (state.status == 0 && (state.profile == DVD_RW_SEQ || state.profile == DVD_RW_RESTRICTED)) {
-            val fstate = runCatching { drive.readFormatCapacities() }.getOrNull()?.formattedState
-            if (fstate != null && fstate != 2) {
-                throw IOException(
-                    "DVD-RW is quick-blanked but not formatted (format state=$fstate). " +
-                        "Use full erase before writing",
-                )
+        // 快速擦除后的 DVD-RW：自动补 Quick Grow（growisofs minus_rw_quickgrow
+        // 同款），只有驱动器连 Quick Grow 描述符都没有时才要求完全擦除。
+        if (state.profile == DVD_RW_SEQ || state.profile == DVD_RW_RESTRICTED) {
+            val fc = runCatching { drive.readFormatCapacities() }.getOrNull()
+            if (fc != null && fc.formattedState != 2) {
+                when {
+                    // 中间态可用 Quick Grow 扩展边界。
+                    fc.quickGrowBlocks >= 0 -> {
+                        log("data disc: quick grow format (state=${fc.formattedState}, grow=$fc.quickGrowBlocks)")
+                        runCatching { drive.formatQuickGrow() }
+                            .onFailure { throw IOException("quick grow format failed: ${it.message}") }
+                        if (!waitUnitAttention(check, maxSeconds = 180)) {
+                            throw IOException("quick grow format did not complete (timeout)")
+                        }
+                        log("data disc: quick grow done")
+                    }
+                    else -> throw IOException(
+                        "DVD-RW is quick-blanked but the drive offers no Quick Grow format " +
+                            "(format state=${fc.formattedState}). Use full erase before writing",
+                    )
+                }
             }
         }
         if (state.overwrite && opt.testWrite) {

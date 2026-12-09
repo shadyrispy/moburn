@@ -68,6 +68,14 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun formatUnitQuickGrowLayoutMatchesGrowisofs() {
+        assertArrayEquals(
+            hex("04 11 00 00 00 00 00 02 00 08 00 00 00 00 00 00 4C 10"),
+            ScsiCdb.formatUnitQuickGrow(),
+        )
+    }
+
+    @Test
     fun readFormatCapacitiesCdbLayout() {
         assertArrayEquals(hex("23 00 00 00 00 00 00 00 00 00"), ScsiCdb.readFormatCapacities())
     }

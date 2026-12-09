@@ -7,6 +7,18 @@ package com.uyatame.ucrt.usb
 object ScsiCdb {
     private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
+    /**
+     * FORMAT UNIT：DVD-RW Quick Grow Last Border（type 13h，IMMED）。
+     * growisofs minus_rw_quickgrow 同款参数：CDB[1]=0x11（FoV|IMMED），
+     * 参数列表 12 字节，format[8]=0x13<<2，format[11]=16（块大小 * 2k）。
+     */
+    fun formatUnitQuickGrow(): ByteArray = cdb(
+        0x04, 0x11, 0, 0, 0, 0,
+    ) + byteArrayOf(
+        0, 2, 0, 8,
+        0, 0, 0, 0, 0, 0, (0x13 shl 2).toByte(), 16,
+    )
+
     /** READ FORMAT CAPACITIES（23h）。返回描述符列表与当前格式状态。 */
     fun readFormatCapacities(): ByteArray = cdb(
         0x23, 0, 0, 0, 0, 0, 0, 0, 0, 0,
