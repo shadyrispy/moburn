@@ -68,6 +68,11 @@ class ScsiCdbTest {
     }
 
     @Test
+    fun readFormatCapacitiesCdbLayout() {
+        assertArrayEquals(hex("23 00 00 00 00 00 00 00 00 00"), ScsiCdb.readFormatCapacities())
+    }
+
+    @Test
     fun setStreamingLayoutMatchesLibburn() {
         val d = ScsiCdb.setStreaming(writeKbps = 4 * 1350, endLba = 2_294_920)
         assertEquals(11 + 28, d.size)

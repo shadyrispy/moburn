@@ -7,6 +7,11 @@ package com.uyatame.ucrt.usb
 object ScsiCdb {
     private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
+    /** READ FORMAT CAPACITIES（23h）。返回描述符列表与当前格式状态。 */
+    fun readFormatCapacities(): ByteArray = cdb(
+        0x23, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    )
+
     /** START STOP UNIT：Start=1、LoEj=0，不弹出托盘。 */
     fun startUnit(): ByteArray = cdb(0x1B, 0, 0, 0, 0x01, 0)
 

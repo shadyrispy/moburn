@@ -325,6 +325,18 @@ class DataBurner(
         } else {
             null
         }
+        // growisofs 同款：用 READ FORMAT CAPACITIES 判断 DVD-RW/BD-RE 的真实
+        // 格式状态。快速擦除后的盘可能 status=0 但描述符状态不是「已格式化」。
+        var formatState = -1
+        if (profile == DVD_RW_SEQ || profile == DVD_RW_RESTRICTED || profile == BD_RE) {
+            runCatching { drive.readFormatCapacities() }
+                .onSuccess { formatState = it.formattedState }
+                .onFailure { log("disc: read format capacities failed: ${it.message}") }
+            if (formatState >= 0) log("disc: format state=$formatState (2=formatted)")
+            if (formatState in 0..1) {
+                log("disc: media reports blank but format state is $formatState; writing may need a full format")
+            }
+        }
         val udfOnly = udfVersion != null && !hasIso
         val hfsOnly = hfsVersion != null && !hasIso && udfVersion == null
         val filesystem = when {
@@ -586,6 +598,17 @@ class DataBurner(
         }
         if (!DataBurnRules.canBurnIso(state)) {
             throw IOException("disc has no writable ISO volume in the current state")
+        }
+        // 快速擦除（仅重写 lead-in）后的 DVD-RW：描述符状态不是「已格式化」，
+        // 直接写会遇到 5/64 或 3/30。提示先完全擦除/格式化。
+        if (state.status == 0 && (state.profile == DVD_RW_SEQ || state.profile == DVD_RW_RESTRICTED)) {
+            val fstate = runCatching { drive.readFormatCapacities() }.getOrNull()?.formattedState
+            if (fstate != null && fstate != 2) {
+                throw IOException(
+                    "DVD-RW is quick-blanked but not formatted (format state=$fstate). " +
+                        "Use full erase before writing",
+                )
+            }
         }
         if (state.overwrite && opt.testWrite) {
             throw IOException("test writing is not available on this RW disc")

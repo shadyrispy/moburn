@@ -19,6 +19,16 @@ data class TocTrack(val number: Int, val startLba: Int, val endLba: Int, val isA
 /** GESN 的 media 事件快照；eventCode 为 0 表示无变化。 */
 data class MediaEventState(val eventCode: Int, val present: Boolean, val doorOpen: Boolean)
 
+/**
+ * READ FORMAT CAPACITIES 的结果。formattedState 取描述符头 2 位：
+ * 0=未格式化/空白，1=格式化中，2=已格式化，3=中间态（quick-blanked 的 DVD-RW）。
+ */
+data class FormatCapacityState(
+    val formattedState: Int,
+    val currentBlocks: Long,
+    val maxBlocks: Long,
+)
+
 private fun cdb(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
 private fun be32(d: ByteArray, o: Int): Long =
@@ -320,6 +330,29 @@ class UsbScsiDrive private constructor(
     }
 
     fun testUnitReady() { execute(cdb(0, 0, 0, 0, 0, 0), 0) }
+
+    /** growisofs 同款：读当前格式状态判断盘是否真的可写（快速擦除 ≠ 已格式化）。 */
+    fun readFormatCapacities(): FormatCapacityState {
+        val d = execute(ScsiCdb.readFormatCapacities(), 64)
+        if (d.size < 12) throw ScsiException(-1, 0, 0, S(R.string.scsi_command_failed))
+        val listLen = ((d[3].toInt() and 0xFF)) - 8
+        // 当前容量描述符在 8..16；当前状态在 8 号字节的高 2 位。
+        val current = ((d[8].toInt() and 0xFF) shl 24) or ((d[9].toInt() and 0xFF) shl 16) or
+            ((d[10].toInt() and 0xFF) shl 8) or (d[11].toInt() and 0xFF)
+        val state = (d[8].toInt() shr 6) and 0x03
+        var max = 0L
+        var i = 16
+        while (i + 8 <= 8 + listLen && i < d.size) {
+            val type = (d[i + 4].toInt() shr 2) and 0x3F
+            if (type == 0x00 || type == 0x10 || type == 0x15) {
+                max = ((d[i].toLong() and 0xFF) shl 24) or ((d[i + 1].toLong() and 0xFF) shl 16) or
+                    ((d[i + 2].toLong() and 0xFF) shl 8) or (d[i + 3].toLong() and 0xFF)
+                break
+            }
+            i += 8
+        }
+        return FormatCapacityState(state, current.toLong() and 0x03FF_FFFF, max)
+    }
 
     /** 让处于 stopped 状态的光驱启动；不支持时由调用方忽略。 */
     fun startUnit() { execute(ScsiCdb.startUnit(), 0, timeout = 5000) }
