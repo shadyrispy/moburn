@@ -653,7 +653,12 @@ class DataBurner(
         // 因追加写入失败而只残留空预约轨道的盘，可以直接重写到该轨道。
         val resumableReserved = state.resumable
         if (resumableReserved) log("data disc: resumable blank reserved track found")
-        if (!state.overwrite && state.appendable && !resumableReserved &&
+        // DVD-RW sequential 快速擦除后盘上没有文件系统且未闭合会话
+        //（unformatted/blank），这是可直接增量写入的状态，growisofs 同款放行；
+        // 只有 DVD-R（写一次、无擦除）才必须拒绝。
+        val blankSequential =
+            state.profile == DVD_RW_SEQ && state.status != 0 && state.filesystem.isEmpty()
+        if (!state.overwrite && state.appendable && !resumableReserved && !blankSequential &&
             (state.lastSessionState == 1 || state.lastSessionState == 2 ||
                 (state.lastSessionState == 0 && state.filesystem.isEmpty()))
         ) {
