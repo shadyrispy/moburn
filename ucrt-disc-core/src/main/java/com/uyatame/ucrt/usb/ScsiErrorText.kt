@@ -38,6 +38,7 @@ object ScsiErrorText {
         key == 2 && asc == 0x30 && ascq == 0x05 -> R.string.scsi_asc_cannot_format_medium
         key == 2 && asc == 0x30 -> R.string.scsi_asc_incompatible_medium
         // MEDIUM ERROR
+        key == 3 && asc == 0x11 && ascq == 0x00 -> R.string.scsi_asc_unrecovered_read
         key == 3 && asc == 0x11 -> R.string.scsi_asc_unrecovered_read
         key == 3 && asc == 0x0C && ascq == 0x00 -> R.string.scsi_asc_write_error
         key == 3 && asc == 0x73 -> R.string.scsi_asc_power_calibration

@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- DVD-RW sequential 快速擦除不再强制升级为完全擦除（仅无 feature 21h 的 DAO 驱动器保留完全擦除）；自擦除→自刻录闭环成立
 - 修复快速擦除后 DVD-RW sequential 显示为 unformatted 时仍被拒绝写入的问题；该状态可直接增量写入（growisofs 同款）
 - 快速擦除后的 DVD-RW sequential 直接增量写入，不再要求完全擦除；Quick Grow 仅用于 restricted overwrite 的中间态
 - 新 DVD-R 空盘识别更耐心：START UNIT + TEST UNIT READY 重试约 20 秒，识别偶发 2/3A 抖动后再读一轮
