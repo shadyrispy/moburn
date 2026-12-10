@@ -574,12 +574,18 @@ class DataBurner(
      * 照旧会以「上一个会话未正常关闭」为由永远无法再写。
      * 只有在确认其中没有内容时，才擦除并恢复为空盘。
      */
+    /**
+     * 空、未完成的会话。写入刚开始就失败的盘会处于此状态。
+     * DVD-R（0x11）无法擦除，保持拒绝；DVD-RW sequential（0x14）快速擦除后
+     * 也是这个状态，但可以直接用增量写入重写，growisofs 同款行为。
+     */
     private fun isEmptyOpenSession(s: DataDiscState): Boolean =
         !s.overwrite && s.status == 1 && s.lastSessionState == 1 &&
             s.sessions == 0 && s.oldSessionStart <= 0 && s.lastSessionFirstTrack == 0 &&
             s.lastTrack == 0 && s.usedSectors == 0L && s.lastLeadOut == 0L &&
             s.filesystem.isEmpty() && !s.udfOnly && !s.hfsOnly &&
-            s.lastRecorded >= s.capacitySectors - 1
+            s.lastRecorded >= s.capacitySectors - 1 &&
+            s.profile != DVD_RW_SEQ
 
     fun burn(
         added: IsoDir,
@@ -616,9 +622,11 @@ class DataBurner(
         if (!DataBurnRules.canBurnIso(state)) {
             throw IOException("disc has no writable ISO volume in the current state")
         }
-        // 快速擦除后的 DVD-RW：自动补 Quick Grow（growisofs minus_rw_quickgrow
-        // 同款），只有驱动器连 Quick Grow 描述符都没有时才要求完全擦除。
-        if (state.profile == DVD_RW_SEQ || state.profile == DVD_RW_RESTRICTED) {
+        // 快速擦除后的 DVD-RW：
+        // - sequential（0x14）：快速擦除本来就是为增量写入设计的，直接写；
+        // - restricted overwrite（0x13）：中间态需 Quick Grow 扩展边界
+        //   （growisofs minus_rw_quickgrow 同款）。无描述符才要求完全擦除。
+        if (state.profile == DVD_RW_RESTRICTED) {
             val fc = runCatching { drive.readFormatCapacities() }.getOrNull()
             if (fc != null && fc.formattedState != 2) {
                 when {
